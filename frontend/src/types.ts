@@ -53,6 +53,11 @@ export interface StopNote {
   comment: string;
 }
 
+export interface ExplainToken {
+  token: string;
+  weight: number;
+}
+
 export interface StopModelPrediction {
   category: string;
   confidence: number;
@@ -61,7 +66,8 @@ export interface StopModelPrediction {
   explanation: string;
   question?: string | null;
   engine?: string;
-  explain_tokens?: { token: string; weight: number; source: string }[];
+  /** SHAP: вклад слов сообщения станка и заметки мастера в решение локальной модели */
+  explain_tokens?: { message?: ExplainToken[]; note?: ExplainToken[] };
 }
 
 export interface StopDecision {

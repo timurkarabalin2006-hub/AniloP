@@ -1,5 +1,10 @@
 import { useEffect, useRef } from "react";
-import * as echarts from "echarts";
+import * as echarts from "echarts/core";
+import { BarChart, LineChart } from "echarts/charts";
+import { GridComponent, LegendComponent, MarkLineComponent, TooltipComponent } from "echarts/components";
+import { SVGRenderer } from "echarts/renderers";
+
+echarts.use([BarChart, LineChart, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, SVGRenderer]);
 import type { ShiftReport } from "../types";
 import { nf, reasonColor } from "../utils/format";
 
@@ -21,7 +26,7 @@ export function ChartsSection({ report, theme }: ChartsSectionProps) {
 
   useEffect(() => {
     if (!tapeRef.current) return;
-    const chart = echarts.init(tapeRef.current);
+    const chart = echarts.init(tapeRef.current, undefined, { renderer: "svg" });
     const textColor = theme === "dark" ? "#F5F5F7" : "#1D1D1F";
     const mutedColor = theme === "dark" ? "#86868B" : "#6E6E73";
 
@@ -97,7 +102,7 @@ export function ChartsSection({ report, theme }: ChartsSectionProps) {
 
   useEffect(() => {
     if (!paretoRef.current) return;
-    const chart = echarts.init(paretoRef.current);
+    const chart = echarts.init(paretoRef.current, undefined, { renderer: "svg" });
     const textColor = theme === "dark" ? "#F5F5F7" : "#1D1D1F";
     const mutedColor = theme === "dark" ? "#86868B" : "#6E6E73";
 

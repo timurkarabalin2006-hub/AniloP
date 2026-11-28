@@ -1,9 +1,11 @@
 """Определение вероятной причины остановки по сообщению станка и заметке мастера.
 
 Два уровня:
-1. Обученная модель (всегда доступна, без интернета): мультиномиальный наивный Байес
-   на словах и символьных n-граммах, обучается при старте на data/train_reasons.csv.
+1. Обученная локальная модель (всегда доступна, без интернета): ансамбль CatBoost (мешок слов)
+   и мультиномиального наивного Байеса (слова и символьные n-граммы), обучается при старте
+   на data/train_reasons.csv. Вклад слов в решение объясняется через SHAP (см. ml_catboost.py).
    Каждую запись (сообщение, заметку) классифицирует отдельно, затем сводит результаты.
+   Если CatBoost не установлен, работает один наивный Байес.
 2. Большая языковая модель (Claude или OpenAI — по ключу в .env): получает обе записи, контекст
    остановки, подсказку локальной модели и примеры решений мастеров; возвращает категорию,
    уверенность, объяснение и уточняющий вопрос в JSON.
@@ -76,16 +78,73 @@ class NaiveBayes:
         return {y: v / z for y, v in exp.items()}
 
 
-_MODEL: NaiveBayes | None = None
+NaiveBayes.engine = "local-naive-bayes"
 
 
-def get_model(train_path: Path) -> NaiveBayes:
+class Ensemble:
+    """Среднее вероятностей CatBoost и наивного Байеса; объяснение — SHAP по CatBoost.
+
+    На отложенной выборке (data/eval_reasons.csv) ансамбль точнее каждой модели по отдельности:
+    см. python -m backend.evaluate.
+    """
+    engine = "local-catboost+nb"
+
+    def __init__(self, nb: NaiveBayes, cb):
+        self.nb, self.cb = nb, cb
+        self.labels = nb.labels
+
+    def predict_proba(self, text: str) -> dict[str, float]:
+        a, b = self.nb.predict_proba(text), self.cb.predict_proba(text)
+        return {y: (a.get(y, 0.0) + b.get(y, 0.0)) / 2 for y in self.labels}
+
+    def explain(self, text: str, label: str | None = None, top: int = 5) -> list[dict]:
+        return self.cb.explain(text, label, top)
+
+
+def _build(texts: list[str], labels: list[str]):
+    nb = NaiveBayes().fit(texts, labels)
+    kind = os.getenv("LOCAL_MODEL", "ensemble").lower()
+    if kind in ("nb", "naive-bayes"):
+        return nb
+    try:
+        from .ml_catboost import CatBoostReasons
+        cb = CatBoostReasons().fit(texts, labels)
+    except Exception:  # CatBoost не установлен или не обучился — работаем на одном Байесе
+        return nb
+    return cb if kind == "catboost" else Ensemble(nb, cb)
+
+
+_MODEL = None
+
+
+def _train_rows(train_path: Path) -> tuple[list[str], list[str]]:
+    with train_path.open(encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f))
+    return [r["text"] for r in rows], [r["label"] for r in rows]
+
+
+def get_model(train_path: Path):
     global _MODEL
     if _MODEL is None:
-        with train_path.open(encoding="utf-8-sig") as f:
-            rows = list(csv.DictReader(f))
-        _MODEL = NaiveBayes().fit([r["text"] for r in rows], [r["label"] for r in rows])
+        _MODEL = _build(*_train_rows(train_path))
     return _MODEL
+
+
+def explain_tokens(model, message: str | None, note: str | None, by_source: dict) -> dict:
+    """Слова сообщения и заметки, повлиявшие на решение (SHAP), для показа мастеру."""
+    if not hasattr(model, "explain"):
+        return {}
+    out = {}
+    for key, text in (("message", message), ("note", note)):
+        src = by_source.get(key)
+        if text and src and src["label"] != NO_INFO:
+            try:
+                toks = model.explain(text, src["label"])
+            except Exception:
+                toks = []
+            if toks:
+                out[key] = toks
+    return out
 
 
 def _top(p: dict[str, float]) -> tuple[str, float]:
@@ -93,7 +152,7 @@ def _top(p: dict[str, float]) -> tuple[str, float]:
     return y, p[y]
 
 
-def classify_local(message: str | None, note: str | None, model: NaiveBayes) -> dict:
+def classify_local(message: str | None, note: str | None, model, explain: bool = True) -> dict:
     src = {}
     if message:
         src["message"] = _top(model.predict_proba(message))
@@ -124,11 +183,13 @@ def classify_local(message: str | None, note: str | None, model: NaiveBayes) -> 
             category, conf = cn, round(min(pm, pn) * 0.5, 2)
             expl = (f"Противоречие: станок сообщает «{cm}», мастер пишет «{cn}». "
                     f"Предварительно взята версия мастера — подтвердите или уточните причину.")
+    by_source = {k: {"label": v[0], "p": round(v[1], 2)} for k, v in src.items()}
     return {
         "category": category, "confidence": round(conf, 2), "explanation": expl,
         "conflict": conflict, "needs_review": needs,
-        "by_source": {k: {"label": v[0], "p": round(v[1], 2)} for k, v in src.items()},
-        "engine": "local-naive-bayes",
+        "by_source": by_source,
+        "explain_tokens": explain_tokens(model, message, note, by_source) if explain else {},
+        "engine": getattr(model, "engine", "local"),
     }
 
 
@@ -211,9 +272,10 @@ def _local_question(local: dict) -> str:
     return ""
 
 
-def classify(message: str | None, note: str | None, model: "NaiveBayes", use_llm: bool = True,
-             context: dict | None = None, examples: list[dict] | None = None) -> dict:
-    local = classify_local(message, note, model)
+def classify(message: str | None, note: str | None, model, use_llm: bool = True,
+             context: dict | None = None, examples: list[dict] | None = None,
+             explain: bool = True) -> dict:
+    local = classify_local(message, note, model, explain=explain)
     local["question"] = _local_question(local)
     if use_llm:
         res = classify_llm(message, note, local, context, examples)
@@ -224,12 +286,13 @@ def classify(message: str | None, note: str | None, model: "NaiveBayes", use_llm
                 res["question"] = res["question"] or local["question"]
             res["needs_review"] = res["needs_review"] or res["conflict"]
             res["local"] = {"category": local["category"], "confidence": local["confidence"]}
+            res["explain_tokens"] = local["explain_tokens"]
             return res
     return local
 
 
 # ---------------------------------------------------------------- обучение на решениях мастера
-def retrain(train_path: Path, decisions: list[dict]) -> "NaiveBayes":
+def retrain(train_path: Path, decisions: list[dict]):
     """Переобучает локальную модель: базовая выборка + заметки, по которым мастер принял решение.
 
     Заметка мастера описывает фактическое событие, поэтому она добавляется с категорией мастера.
@@ -237,14 +300,11 @@ def retrain(train_path: Path, decisions: list[dict]) -> "NaiveBayes":
     а не причина, и оно испортило бы модель).
     """
     global _MODEL
-    with train_path.open(encoding="utf-8-sig") as f:
-        rows = list(csv.DictReader(f))
-    texts = [r["text"] for r in rows]
-    labels = [r["label"] for r in rows]
+    texts, labels = _train_rows(train_path)
     for d in decisions:
         if d.get("note"):
             texts.append(d["note"]); labels.append(d["category"])
         if d.get("message") and d.get("message_label") == d["category"]:
             texts.append(d["message"]); labels.append(d["category"])
-    _MODEL = NaiveBayes().fit(texts, labels)
+    _MODEL = _build(texts, labels)
     return _MODEL

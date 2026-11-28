@@ -146,23 +146,45 @@ export function StopDrawer({
             <p className="text-xs text-[var(--accent)]">Уточнение: {stop.model.question}</p>
           )}
 
-          {stop.model.explain_tokens && stop.model.explain_tokens.length > 0 && (
-            <div className="pt-1">
-              <span className="block text-[10px] uppercase tracking-wider text-[var(--muted)] mb-1">
-                Ключевые слова (XAI)
+          {(stop.model.explain_tokens?.message?.length || stop.model.explain_tokens?.note?.length) ? (
+            <div className="pt-1 space-y-2">
+              <span className="block text-[11px] text-[var(--muted)]">
+                Какие слова повлияли на решение (SHAP)
               </span>
-              <div className="flex flex-wrap gap-1.5">
-                {stop.model.explain_tokens.slice(0, 8).map((t, idx) => (
-                  <span
-                    key={idx}
-                    className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[11px] text-[var(--text)] border border-[var(--border)]"
-                  >
-                    {t.token}
-                  </span>
-                ))}
-              </div>
+              {(["message", "note"] as const).map((src) => {
+                const toks = stop.model.explain_tokens?.[src];
+                if (!toks?.length) return null;
+                const max = Math.max(...toks.map((t) => Math.abs(t.weight)), 1e-6);
+                return (
+                  <div key={src}>
+                    <span className="text-[11px] text-[var(--muted)]">
+                      {src === "message" ? "Станок" : "Мастер"}
+                    </span>
+                    <ul className="mt-1 space-y-1">
+                      {toks.map((t) => (
+                        <li key={t.token} className="flex items-center gap-2 text-xs">
+                          <span className="w-28 shrink-0 truncate">{t.token}</span>
+                          <span className="h-1.5 flex-1 rounded-full bg-[var(--bg)]">
+                            <span
+                              className="block h-1.5 rounded-full"
+                              style={{
+                                width: `${Math.max(6, (Math.abs(t.weight) / max) * 100)}%`,
+                                backgroundColor: t.weight >= 0 ? "var(--accent)" : "var(--muted)",
+                              }}
+                            />
+                          </span>
+                          <span className="w-12 shrink-0 text-right tabular-nums text-[var(--muted)]">
+                            {t.weight >= 0 ? "+" : "−"}
+                            {Math.abs(t.weight).toFixed(2)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
             </div>
-          )}
+          ) : null}
 
           {canEdit && (
             <button

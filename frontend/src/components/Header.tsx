@@ -99,7 +99,7 @@ export function Header({
                 className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors"
               >
                 <Upload className="h-3.5 w-3.5" />
-                Выгрузка
+                Загрузить данные
               </button>
               <input
                 ref={fileRef}

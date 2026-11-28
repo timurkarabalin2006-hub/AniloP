@@ -60,7 +60,7 @@ def test_llm_bad_answer_falls_back(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     monkeypatch.setattr(llm, "chat", lambda *a, **k: "не JSON")
     out = classify(*CONFLICT, MODEL, use_llm=True)
-    assert out["engine"] == "local-naive-bayes"
+    assert out["engine"].startswith("local")
 
 
 def test_llm_network_error_falls_back(monkeypatch):
@@ -118,3 +118,13 @@ def test_learns_from_master():
 def test_holdout_accuracy_floor():
     r = evaluate(use_llm=False)
     assert r["local"] / r["n"] >= 0.7
+
+
+def test_shap_explain_tokens():
+    """SHAP показывает, какие слова повлияли на решение локальной модели."""
+    out = classify(None, "Нет гранулы, бункер пустой, ждём материал", MODEL, use_llm=False)
+    assert out["category"] == "ожидание сырья"
+    toks = out["explain_tokens"].get("note", [])
+    words = {t["token"] for t in toks}
+    assert words & {"гранулы", "бункер", "материал", "пустой"}
+    assert all(isinstance(t["weight"], float) for t in toks)

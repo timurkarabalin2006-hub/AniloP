@@ -113,3 +113,22 @@ def test_live_api_accepts_events():
 
 def test_health():
     assert client.get("/api/health").json() == {"ok": True}
+
+
+def test_reports_excel_and_html():
+    import io
+    from openpyxl import load_workbook
+    r = client.get("/api/shifts/TPA-01/S01/report.xlsx")
+    assert r.status_code == 200
+    wb = load_workbook(io.BytesIO(r.content))
+    assert {"Итог смены", "Остановки", "По причинам"} <= set(wb.sheetnames)
+    vals = {row[0].value: row[1].value for row in wb["Итог смены"].iter_rows()}
+    assert round(vals["OEE"], 4) == 0.76 and vals["Недовыпуск, шт"] == 132
+    h = client.get("/api/shifts/TPA-01/S01/report.html")
+    assert h.status_code == 200 and "76,0 %" in h.text and "88,9 %" in h.text
+
+
+def test_pages_served():
+    for path in ("/", "/live"):
+        r = client.get(path)
+        assert r.status_code in (200, 503) and "<html" in r.text.lower() or "<!doctype" in r.text.lower()

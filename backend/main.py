@@ -14,11 +14,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import assistant, live, llm
+from . import assistant, live, llm, reports
 from .auth import AuthUser, LoginRequest, auth_required, authenticate, create_token, get_optional_user, require_master
 from .classifier import CATEGORIES, classify, get_model, retrain
 from .data_loader import Shift, load_all
@@ -58,7 +58,7 @@ def _feedback() -> list[dict]:
             continue
         msg = st.message["text"] if st.message else None
         note = st.note["comment"] if st.note else None
-        msg_label = classify(msg, None, MODEL, use_llm=False)["category"] if msg else None
+        msg_label = classify(msg, None, MODEL, use_llm=False, explain=False)["category"] if msg else None
         out.append({"message": msg, "note": note, "category": d["category"], "message_label": msg_label})
     return out
 
@@ -244,6 +244,37 @@ def shift_summary(machine_id: str, shift_id: str):
     return out
 
 
+def _fname(shift: Shift, ext: str) -> str:
+    return f"OEE_{shift.machine_id}_{shift.shift_id}.{ext}"
+
+
+@app.get("/api/shifts/{machine_id}/{shift_id}/report.html", response_class=HTMLResponse)
+def report_html(machine_id: str, shift_id: str):
+    """Отчёт смены для печати в браузере."""
+    return reports.render_html(report(_shift(f"{machine_id}/{shift_id}")))
+
+
+@app.get("/api/shifts/{machine_id}/{shift_id}/report.pdf")
+def report_pdf(machine_id: str, shift_id: str):
+    """Отчёт смены в PDF (Playwright, безголовый Chromium)."""
+    shift = _shift(f"{machine_id}/{shift_id}")
+    try:
+        pdf = reports.render_pdf(report(shift))
+    except reports.PdfUnavailable as e:
+        raise HTTPException(503, str(e))
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{_fname(shift, "pdf")}"'})
+
+
+@app.get("/api/shifts/{machine_id}/{shift_id}/report.xlsx")
+def report_xlsx(machine_id: str, shift_id: str):
+    """Отчёт смены в Excel (openpyxl): итог, остановки, причины."""
+    shift = _shift(f"{machine_id}/{shift_id}")
+    data = reports.render_xlsx(report(shift))
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{_fname(shift, "xlsx")}"'})
+
+
 class Question(BaseModel):
     question: str
 
@@ -331,7 +362,7 @@ def live_state(run_id: str, after: int = 0):
     for st in r["stops"]:
         msg = st["message"]["text"] if st.get("message") else None
         note = st["note"]["comment"] if st.get("note") else None
-        st["model"] = classify(msg, note, MODEL, use_llm=False)  # онлайн — быстрая локальная модель
+        st["model"] = classify(msg, note, MODEL, use_llm=False, explain=False)  # онлайн — быстрая локальная модель
         st["final_category"] = st["model"]["category"] if (msg or note) else "не определено"
     r["minutes_by_reason"] = minutes_by_reason(r["stops"])
     new = [e for e in events if e["id"] > after and e["type"] != "cycle"]
@@ -340,22 +371,28 @@ def live_state(run_id: str, after: int = 0):
 
 
 # ------------------------------------------------------------------ фронтенд
+# React-приложение (frontend/, Vite) собирается в frontend/dist и отдаётся этим же сервером.
 FRONT_DIST = FRONT / "dist"
 if (FRONT_DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=FRONT_DIST / "assets"), name="assets")
-app.mount("/static", StaticFiles(directory=FRONT), name="static")
+
+_NO_BUILD = """<!doctype html><meta charset=utf-8><title>AniloP</title>
+<body style="font-family:system-ui;padding:40px;max-width:640px">
+<h1>Интерфейс не собран</h1><p>Выполните в папке <code>frontend</code>:</p>
+<pre>npm install
+npm run build</pre><p>и обновите страницу. API работает: <a href="/docs">/docs</a>.</p>"""
 
 
-def _spa_entry(fallback: str) -> Path:
+def _spa() -> FileResponse | HTMLResponse:
     built = FRONT_DIST / "index.html"
-    return built if built.is_file() else FRONT / fallback
+    return FileResponse(built) if built.is_file() else HTMLResponse(_NO_BUILD, status_code=503)
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def index():
-    return FileResponse(_spa_entry("index.html"))
+    return _spa()
 
 
-@app.get("/live")
+@app.get("/live", include_in_schema=False)
 def live_page():
-    return FileResponse(_spa_entry("live.html"))
+    return _spa()

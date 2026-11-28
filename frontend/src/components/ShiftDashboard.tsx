@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, FileDown, FileSpreadsheet } from "lucide-react";
 import type { AskResponse, ShiftAiSummary, ShiftReport, ShiftSummaryItem } from "../types";
 import { dayText, hm, nf, pct, reasonColor } from "../utils/format";
 import { useReveal } from "../hooks/useReveal";
@@ -64,6 +64,24 @@ export function ShiftDashboard({
             {report.product} · {hm(report.start)}–{hm(report.end)} · плановое время{" "}
             {nf(report.planned_min, 0)} мин (перерывы не входят)
           </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {(
+              [
+                ["pdf", "Отчёт PDF", FileDown],
+                ["xlsx", "Отчёт Excel", FileSpreadsheet],
+              ] as const
+            ).map(([ext, label, Icon]) => (
+              <a
+                key={ext}
+                href={`/api/shifts/${encodeURIComponent(report.machine_id)}/${encodeURIComponent(report.shift_id)}/report.${ext}`}
+                download
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </a>
+            ))}
+          </div>
         </div>
 
         {report.warnings.length > 0 && (

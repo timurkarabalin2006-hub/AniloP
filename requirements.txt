@@ -1,11 +1,24 @@
+# веб и API
 fastapi
 uvicorn[standard]
 python-multipart
+python-dotenv
+pyjwt
+# данные и Excel
 pandas
 openpyxl
+# база данных: SQLAlchemy + PostgreSQL (локально по умолчанию SQLite)
+sqlalchemy
+psycopg2-binary
+# ML и объяснимость
+catboost
+shap
+numpy
+# языковые модели (необязательно, по ключу в .env)
 anthropic
 openai
-python-dotenv
+# PDF-отчёт (после установки: python -m playwright install chromium)
+playwright
 # тесты
 pytest
 httpx

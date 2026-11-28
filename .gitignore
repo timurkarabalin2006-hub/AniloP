@@ -7,7 +7,4 @@ data/*.db
 data/kdr/uploads/
 catboost_info/
 frontend/node_modules/
-frontend/dist/
 frontend/tsconfig.tsbuildinfo
-frontend/node_modules/
-frontend/dist/
