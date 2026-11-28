@@ -135,6 +135,20 @@ def health():
     return {"ok": True}
 
 
+@app.post("/api/auth/login")
+def auth_login(req: LoginRequest):
+    user = authenticate(req.username, req.password)
+    if not user:
+        raise HTTPException(401, "Неверный логин или пароль")
+    return {"access_token": create_token(user), "token_type": "bearer", "user": user.model_dump()}
+
+
+@app.get("/api/auth/me")
+def auth_me(user: AuthUser | None = Depends(get_optional_user)):
+    return {"authenticated": user is not None, "auth_required": auth_required(),
+            "user": user.model_dump() if user else None}
+
+
 @app.get("/api/config")
 def config():
     return {"categories": CATEGORIES, "llm_enabled": _use_llm(), "provider": llm.provider(),
@@ -166,7 +180,8 @@ class Decision(BaseModel):
 
 
 @app.post("/api/shifts/{machine_id}/{shift_id}/stops/{stop_id}/decision")
-def decide(machine_id: str, shift_id: str, stop_id: str, d: Decision):
+def decide(machine_id: str, shift_id: str, stop_id: str, d: Decision,
+           user: AuthUser | None = Depends(require_master)):
     key = f"{machine_id}/{shift_id}"
     shift = _shift(key)
     if d.category not in CATEGORIES:
@@ -181,7 +196,8 @@ def decide(machine_id: str, shift_id: str, stop_id: str, d: Decision):
 
 
 @app.delete("/api/shifts/{machine_id}/{shift_id}/stops/{stop_id}/decision")
-def undo_decision(machine_id: str, shift_id: str, stop_id: str):
+def undo_decision(machine_id: str, shift_id: str, stop_id: str,
+                  user: AuthUser | None = Depends(require_master)):
     key = f"{machine_id}/{shift_id}"
     DB.delete_decision(key, stop_id)
     _retrain()
@@ -194,7 +210,8 @@ def history(machine_id: str, shift_id: str, stop_id: str):
 
 
 @app.post("/api/shifts/{machine_id}/{shift_id}/stops/{stop_id}/reclassify")
-def reclassify(machine_id: str, shift_id: str, stop_id: str):
+def reclassify(machine_id: str, shift_id: str, stop_id: str,
+               user: AuthUser | None = Depends(require_master)):
     """Повторно запросить модель (например, после добавления ключа LLM)."""
     key = f"{machine_id}/{shift_id}"
     r = compute(_shift(key)).to_dict()
@@ -241,7 +258,8 @@ def ask_ai(machine_id: str, shift_id: str, q: Question):
 
 
 @app.post("/api/import")
-async def import_data(files: list[UploadFile] = File(...)):
+async def import_data(files: list[UploadFile] = File(...),
+                      user: AuthUser | None = Depends(require_master)):
     """Загрузка новых данных: набор CSV (shifts.csv, states.csv, ...) или zip-архив с ними."""
     batch = UPLOAD_DIR / uuid.uuid4().hex[:8]
     batch.mkdir(parents=True, exist_ok=True)
@@ -289,7 +307,7 @@ class LiveStart(BaseModel):
 
 
 @app.post("/api/live/start")
-def live_start(p: LiveStart):
+def live_start(p: LiveStart, user: AuthUser | None = Depends(require_master)):
     shift = next((s for s in _shifts.values() if s.shift_id == p.shift), None)
     if not shift:
         raise HTTPException(404, f"Смена {p.shift} не найдена")
@@ -322,14 +340,22 @@ def live_state(run_id: str, after: int = 0):
 
 
 # ------------------------------------------------------------------ фронтенд
+FRONT_DIST = FRONT / "dist"
+if (FRONT_DIST / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=FRONT_DIST / "assets"), name="assets")
 app.mount("/static", StaticFiles(directory=FRONT), name="static")
+
+
+def _spa_entry(fallback: str) -> Path:
+    built = FRONT_DIST / "index.html"
+    return built if built.is_file() else FRONT / fallback
 
 
 @app.get("/")
 def index():
-    return FileResponse(FRONT / "index.html")
+    return FileResponse(_spa_entry("index.html"))
 
 
 @app.get("/live")
 def live_page():
-    return FileResponse(FRONT / "live.html")
+    return FileResponse(_spa_entry("live.html"))

@@ -1,0 +1,179 @@
+export interface AuthUser {
+  username: string;
+  role: "master" | "viewer" | string;
+  title: string;
+}
+
+export interface AuthMeResponse {
+  authenticated: boolean;
+  auth_required: boolean;
+  user: AuthUser | null;
+}
+
+export interface ConfigResponse {
+  categories: string[];
+  llm_enabled: boolean;
+  provider: string | null;
+  model: string | null;
+  data_dir: string;
+  feedback: number;
+}
+
+export interface ShiftSummaryItem {
+  key: string;
+  machine_id: string;
+  shift_id: string;
+  product: string;
+  date: string;
+  source: string;
+  oee: number;
+  availability: number;
+  performance: number;
+  quality: number;
+  good: number;
+  target_good: number;
+  shortfall: number;
+  stop_min: number;
+  coverage: number;
+  warnings: number;
+}
+
+export interface StopMessage {
+  record_id?: string;
+  time?: string;
+  text: string;
+  code?: string;
+  severity?: string;
+}
+
+export interface StopNote {
+  record_id?: string;
+  time?: string;
+  author?: string;
+  comment: string;
+}
+
+export interface StopModelPrediction {
+  category: string;
+  confidence: number;
+  conflict: boolean;
+  needs_review: boolean;
+  explanation: string;
+  question?: string | null;
+  engine?: string;
+  explain_tokens?: { token: string; weight: number; source: string }[];
+}
+
+export interface StopDecision {
+  category: string;
+  master?: string | null;
+  comment?: string | null;
+  decided_at?: string;
+  model_category?: string;
+}
+
+export interface StopItem {
+  record_id: string;
+  start: string;
+  end: string;
+  minutes: number;
+  message: StopMessage | null;
+  note: StopNote | null;
+  model: StopModelPrediction;
+  decision: StopDecision | null;
+  final_category: string;
+  status: string;
+}
+
+export interface TimelineSegment {
+  record_id: string;
+  state: "RUN" | "STOP" | "BREAK" | "NO_SIGNAL" | string;
+  start: string;
+  end: string;
+  left: number;
+  width: number;
+}
+
+export interface ShiftReport {
+  key: string;
+  machine_id: string;
+  shift_id: string;
+  product: string;
+  start: string;
+  end: string;
+  source: string;
+  planned_min: number;
+  run_min: number;
+  stop_min: number;
+  no_signal_min: number;
+  break_min: number;
+  data_coverage: number;
+  produced: number;
+  rejected: number;
+  good: number;
+  quality_scope: string;
+  target_good: number;
+  shortfall: number;
+  theoretical_max: number;
+  ideal_min: number;
+  availability: number;
+  performance: number;
+  quality: number;
+  oee: number;
+  cycles_count: number;
+  cycles_produced: number;
+  slow_cycles: number;
+  slow_loss_min: number;
+  warnings: string[];
+  stops: StopItem[];
+  timeline: TimelineSegment[];
+  minutes_by_reason: Record<string, number>;
+  llm_enabled: boolean;
+}
+
+export interface ShiftAiSummary {
+  summary?: string;
+  headline?: string;
+  drivers?: string[];
+  actions?: string[];
+  clarify?: string[];
+  engine: string;
+  losses?: {
+    stops?: number;
+    speed?: number;
+    scrap?: number;
+    nodata?: number;
+  };
+}
+
+export interface AskResponse {
+  answer: string;
+  engine: string;
+}
+
+export interface LiveEvent {
+  id: number;
+  type: string;
+  time: string;
+  state?: string;
+  text?: string;
+  comment?: string;
+  machine_id?: string;
+  product?: string;
+  target_good?: number;
+  start?: string;
+  end?: string;
+  produced?: number;
+  rejected?: number;
+}
+
+export interface LiveStateResponse {
+  run_id: string;
+  ready: boolean;
+  finished?: boolean;
+  now?: string;
+  event_count?: number;
+  events: LiveEvent[];
+  last_id: number;
+  report?: ShiftReport;
+}

@@ -1,124 +1,16 @@
 <!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Anilop — разбор смены ТПА</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%224%22 fill=%22%231E2B2F%22/%3E%3Crect x=%224%22 y=%224%22 width=%225%22 height=%2224%22 fill=%22%23E8AE10%22/%3E%3Crect x=%2213%22 y=%2214%22 width=%2215%22 height=%228%22 fill=%22%232F7A4F%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-<header class="bar">
-  <a class="mark" href="/">Anilop</a>
-  <nav class="bar-tools">
-    <label class="pick">Смена<select id="shiftSel"></select></label>
-    <button class="btn-quiet" id="importBtn" type="button">Загрузить выгрузку</button>
-    <input type="file" id="importFile" multiple accept=".csv,.zip" hidden>
-    <a class="btn-quiet" href="/live">Онлайн со станка</a>
-  </nav>
-  <span class="engine" id="engine"></span>
-</header>
-
-<main class="page">
-  <section class="intro">
-    <h1 id="title">Смена</h1>
-    <p class="sub" id="subtitle"></p>
-  </section>
-
-  <div id="warnings"></div>
-
-  <section class="hero">
-    <div class="rings-wrap">
-      <svg id="rings" viewBox="0 0 240 240" role="img" aria-label="OEE и три составляющие"></svg>
-      <div class="ring-center"><b id="kOee">—</b><span>OEE смены</span></div>
-    </div>
-
-    <div class="hero-main">
-      <div class="good">
-        <b id="kGood">—</b>
-        <span>годных деталей<br>из плана <span id="kPlan">—</span></span>
-        <em class="short" id="kShort">—</em>
-      </div>
-
-      <div class="tape-wrap">
-        <div class="tape" id="tape"></div>
-        <div class="plan-mark" id="planMark"><span id="planLabel"></span></div>
-        <div class="gap" id="gapMark"></div>
-      </div>
-      <ul class="tape-key" id="tapeKey"></ul>
-
-      <div class="factors">
-        <div class="f-a"><h3><i></i>Доступность</h3><b id="kA">—</b><p id="kAd"></p></div>
-        <div class="f-p"><h3><i></i>Производительность</h3><b id="kP">—</b><p id="kPd"></p></div>
-        <div class="f-q"><h3><i></i>Качество</h3><b id="kQ">—</b><p id="kQd"></p></div>
-      </div>
-    </div>
-  </section>
-
-  <div class="work">
-    <section class="stops-panel">
-      <h2>Остановки</h2>
-      <div class="timeline" id="timeline"></div>
-      <div class="ticks" id="ticks"></div>
-      <ul class="legend">
-        <li><i class="RUN"></i>работа</li><li><i class="STOP"></i>остановка</li>
-        <li><i class="BREAK"></i>перерыв</li><li><i class="NO_SIGNAL"></i>нет связи</li>
-      </ul>
-      <ol class="stop-list" id="stopsBody"></ol>
-
-      <h2 class="h-gap">Простой по причинам <span class="muted" id="totalStop"></span></h2>
-      <div class="reasons" id="reasons"></div>
-    </section>
-
-    <aside class="ai-panel" aria-label="ИИ-разбор смены">
-      <h2>Что говорит ИИ</h2>
-      <p class="engine-note" id="sumEngine"></p>
-      <div id="summary"><p class="muted">Разбираю смену…</p></div>
-      <form class="ask" id="askForm">
-        <label for="askInput">Спросить про эту смену</label>
-        <div class="ask-row">
-          <input id="askInput" placeholder="Почему не выполнили план?" autocomplete="off">
-          <button class="btn" type="submit">Спросить</button>
-        </div>
-      </form>
-      <div id="askOut"></div>
-    </aside>
-  </div>
-
-  <section class="all">
-    <h2>Все смены</h2>
-    <div class="table-scroll">
-      <table>
-        <thead><tr><th>Смена</th><th>Станок</th><th>Изделие</th><th>Дата</th><th class="n">OEE</th><th class="n">Доступность</th><th class="n">Производит.</th><th class="n">Качество</th><th class="n">Годные / план</th><th class="n">Простой, мин</th></tr></thead>
-        <tbody id="allBody"></tbody>
-      </table>
-    </div>
-  </section>
-</main>
-
-<aside class="drawer" id="drawer" aria-label="Разбор остановки">
-  <div class="drawer-in">
-    <button class="close" id="closeDrawer" type="button" aria-label="Закрыть">✕</button>
-    <h2 id="dTitle">Остановка</h2>
-    <p class="sub" id="dTime"></p>
-    <div class="records">
-      <div class="rec machine"><h3>Станок записал</h3><p id="dMsg"></p><small id="dMsgMeta"></small></div>
-      <div class="rec master"><h3>Мастер записал</h3><p id="dNote"></p><small id="dNoteMeta"></small></div>
-    </div>
-    <div class="verdict" id="dAi"></div>
-    <h3 class="h-gap">Ваше решение</h3>
-    <div class="cats" id="dCats"></div>
-    <label class="field">Мастер<input id="dMaster" placeholder="Фамилия"></label>
-    <label class="field">Комментарий<input id="dComment" placeholder="Необязательно"></label>
-    <div class="row">
-      <button class="btn" id="dSave" type="button">Сохранить причину</button>
-      <button class="btn-quiet" id="dUndo" type="button">Вернуть вариант ИИ</button>
-    </div>
-    <div class="history" id="dHist"></div>
-  </div>
-</aside>
-<div class="toast" id="toast" role="status"></div>
-
-<script src="/static/app.js"></script>
-</body>
+<html lang="ru" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Anilop — OEE термопластавтоматов</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23000000%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%229%22 fill=%22none%22 stroke=%22%230071E3%22 stroke-width=%223.5%22/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>
