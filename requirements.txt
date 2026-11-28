@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pandas
+openpyxl
+anthropic
+openai
+python-dotenv
+# тесты
+pytest
+httpx
