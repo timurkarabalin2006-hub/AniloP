@@ -1,11 +1,11 @@
 .git
 .venv
 venv
-.env
-_to_delete
 **/__pycache__
 .pytest_cache
-catboost_info
+.env
+api/node_modules
+api/dist
 data/*.db
 data/kdr/uploads
 frontend/node_modules

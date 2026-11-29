@@ -6,18 +6,11 @@ import { ShiftRail } from "./components/ShiftRail";
 import { ShiftView } from "./components/ShiftView";
 import { TopBar } from "./components/TopBar";
 import { StopDrawer } from "./components/StopDrawer";
-import type {
-  AuthUser,
-  ConfigResponse,
-  ShiftAiSummary,
-  ShiftReport,
-  ShiftSummaryItem,
-  StopDecision,
-} from "./types";
+import type { AuthUser, ConfigResponse, ShiftAiSummary, ShiftReport, ShiftSummaryItem, StopDecision } from "./types";
 
 export function App() {
   const [route, setRoute] = useState<"dashboard" | "live">(() =>
-    window.location.pathname === "/live" ? "live" : "dashboard"
+    window.location.pathname === "/live" ? "live" : "dashboard",
   );
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     let saved: string | null = null;
@@ -96,8 +89,7 @@ export function App() {
     setShifts(list);
 
     const hashKey = decodeURIComponent(window.location.hash.slice(1));
-    const initial =
-      list.find((s) => s.key === hashKey) || list.find((s) => s.shift_id === "S01") || list[0];
+    const initial = list.find((s) => s.key === hashKey) || list.find((s) => s.shift_id === "S01") || list[0];
     if (initial) {
       await loadShift(initial.key);
     }
@@ -118,12 +110,7 @@ export function App() {
     }
   };
 
-  const handleSaveDecision = async (
-    stopId: string,
-    category: string,
-    master: string,
-    comment: string
-  ) => {
+  const handleSaveDecision = async (stopId: string, category: string, master: string, comment: string) => {
     if (!report) return;
     try {
       const updated = await api.saveDecision(report.machine_id, report.shift_id, stopId, {
@@ -134,10 +121,7 @@ export function App() {
       setReport(updated);
       setSelectedStopId(null);
       showToast("Причина сохранена, модель дообучена");
-      const [cfg, sum] = await Promise.all([
-        api.getConfig(),
-        api.getSummary(report.machine_id, report.shift_id),
-      ]);
+      const [cfg, sum] = await Promise.all([api.getConfig(), api.getSummary(report.machine_id, report.shift_id)]);
       setConfig(cfg);
       setSummary(sum);
     } catch (err) {
@@ -152,10 +136,7 @@ export function App() {
       setReport(updated);
       setSelectedStopId(null);
       showToast("Возвращён вариант ИИ");
-      const [cfg, sum] = await Promise.all([
-        api.getConfig(),
-        api.getSummary(report.machine_id, report.shift_id),
-      ]);
+      const [cfg, sum] = await Promise.all([api.getConfig(), api.getSummary(report.machine_id, report.shift_id)]);
       setConfig(cfg);
       setSummary(sum);
     } catch (err) {

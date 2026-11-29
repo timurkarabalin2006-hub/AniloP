@@ -52,9 +52,7 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
       if (ss && ss.start && ss.end) {
         boundsRef.current = { start: new Date(ss.start).getTime(), end: new Date(ss.end).getTime() };
         setBounds({ start: ss.start, end: ss.end });
-        setSubtitle(
-          `${ss.machine_id}, изделие «${ss.product}», план ${nf(ss.target_good ?? 0, 0)} годных.`
-        );
+        setSubtitle(`${ss.machine_id}, изделие «${ss.product}», план ${nf(ss.target_good ?? 0, 0)} годных.`);
       }
 
       if (data.events.length > 0) {
@@ -187,13 +185,23 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
           </header>
 
           <div className="panel grid grid-cols-2 overflow-hidden md:grid-cols-5 md:divide-x md:divide-[var(--border)]">
-            {([
-              ["Выпущено по циклам", report ? nf(report.cycles_produced, 0) : "0", "брак — после ОТК"],
-              ["OEE сейчас", report ? `${p1(report.oee)} %` : "—", "с каждым событием"],
-              ["Доступность", report ? `${p1(report.availability)} %` : "—", `простой ${nf(report?.stop_min ?? 0, 0)} мин`],
-              ["Производительность", report ? `${p1(report.performance)} %` : "—", "к идеальному циклу"],
-              ["Качество", report && finished ? `${p1(report.quality)} %` : "—", report && finished ? `брак ${nf(report.rejected, 0)} шт` : "после ОТК"],
-            ] as [string, string, string][]).map(([k, v, h]) => (
+            {(
+              [
+                ["Выпущено по циклам", report ? nf(report.cycles_produced, 0) : "0", "брак — после ОТК"],
+                ["OEE сейчас", report ? `${p1(report.oee)} %` : "—", "с каждым событием"],
+                [
+                  "Доступность",
+                  report ? `${p1(report.availability)} %` : "—",
+                  `простой ${nf(report?.stop_min ?? 0, 0)} мин`,
+                ],
+                ["Производительность", report ? `${p1(report.performance)} %` : "—", "к идеальному циклу"],
+                [
+                  "Качество",
+                  report && finished ? `${p1(report.quality)} %` : "—",
+                  report && finished ? `брак ${nf(report.rejected, 0)} шт` : "после ОТК",
+                ],
+              ] as [string, string, string][]
+            ).map(([k, v, h]) => (
               <div key={k} className="px-5 py-4">
                 <div className="text-sm text-[var(--muted)]">{k}</div>
                 <div className="mt-1 text-3xl font-semibold tracking-tight num">{v}</div>
@@ -226,7 +234,10 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
                           {hm(s.start)}, {s.minutes < 1 && !finished ? "только что" : `${nf(s.minutes, 0)} мин`}
                         </span>
                         <span className="inline-flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 rounded-sm" style={{ background: reasonColor(s.final_category) }} />
+                          <span
+                            className="h-2.5 w-2.5 rounded-sm"
+                            style={{ background: reasonColor(s.final_category) }}
+                          />
                           {s.final_category}
                         </span>
                       </div>

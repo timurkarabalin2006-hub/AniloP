@@ -7,13 +7,12 @@ predict_proba(text) -> {метка: вероятность}, плюс explain(te
 SHAP-значения считаются библиотекой shap (TreeExplainer) по обученным деревьям CatBoost.
 По умолчанию используются встроенные SHAP-значения CatBoost; библиотека shap включается USE_SHAP_LIB=1.
 """
+
 from __future__ import annotations
 
 import os
 import re
 from collections import Counter
-
-
 
 import numpy as np
 
@@ -21,8 +20,10 @@ NO_INFO = "нет_информации"
 
 
 # служебные слова не несут причины и только шумят в объяснении
-STOP = set("""и в во на с со по к ко у о об от до из за для при без над под не ни а но же ли бы то это
-был была были было после потом снова еще уже все всё весь его ее их мы он она они там тут""".split())
+STOP = set(
+    """и в во на с со по к ко у о об от до из за для при без над под не ни а но же ли бы то это
+был была были было после потом снова еще уже все всё весь его ее их мы он она они там тут""".split()
+)
 
 
 def _words(text: str) -> list[str]:
@@ -43,9 +44,16 @@ class CatBoostReasons:
     engine = "local-catboost"
 
     def __init__(self, iterations: int = 500, depth: int = 3, seed: int = 7):
-        self.params = dict(iterations=iterations, depth=depth, learning_rate=0.1,
-                           loss_function="MultiClass", random_seed=seed, verbose=False,
-                           allow_writing_files=False, thread_count=1)
+        self.params = dict(
+            iterations=iterations,
+            depth=depth,
+            learning_rate=0.1,
+            loss_function="MultiClass",
+            random_seed=seed,
+            verbose=False,
+            allow_writing_files=False,
+            thread_count=1,
+        )
         self.vocab: dict[str, int] = {}
         self.labels: list[str] = []
         self.model = None
@@ -95,9 +103,9 @@ class CatBoostReasons:
                 self._explainer = shap.TreeExplainer(self.model)
             sv = self._explainer.shap_values(x.reshape(1, -1))
             arr = np.asarray(sv)
-            if isinstance(sv, list):          # старый формат: список по классам
+            if isinstance(sv, list):  # старый формат: список по классам
                 arr = np.stack([np.asarray(s)[0] for s in sv], axis=-1)
-            elif arr.ndim == 3:               # (1, признаки, классы)
+            elif arr.ndim == 3:  # (1, признаки, классы)
                 arr = arr[0]
             return arr
         except Exception:

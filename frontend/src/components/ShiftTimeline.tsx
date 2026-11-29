@@ -80,7 +80,10 @@ export function ShiftTimeline({ report, selectedStopId, onSelectStop, bounds }: 
           <span
             key={t.label}
             className={`absolute ${i % 2 && i !== ticks.length - 1 ? "hidden sm:inline" : ""}`}
-            style={{ left: `${t.left}%`, transform: i === 0 ? "none" : i === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)" }}
+            style={{
+              left: `${t.left}%`,
+              transform: i === 0 ? "none" : i === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
+            }}
           >
             {t.label}
           </span>

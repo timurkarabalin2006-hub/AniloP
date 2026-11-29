@@ -1,0 +1,219 @@
+{
+ "key": "TPA-01/S01",
+ "machine_id": "TPA-01",
+ "shift_id": "S01",
+ "product": "Корпус",
+ "start": "2026-11-01T08:00:00+05:00",
+ "end": "2026-11-01T16:00:00+05:00",
+ "source": "basic/S01",
+ "planned_min": 450,
+ "run_min": 400,
+ "stop_min": 50,
+ "no_signal_min": 0,
+ "break_min": 30,
+ "data_coverage": 1,
+ "produced": 1440,
+ "rejected": 72,
+ "good": 1368,
+ "quality_scope": "whole_shift",
+ "target_good": 1500,
+ "shortfall": 132,
+ "theoretical_max": 1800,
+ "ideal_min": 360,
+ "availability": 0.8888888888888888,
+ "performance": 0.9,
+ "quality": 0.95,
+ "oee": 0.7599999999999999,
+ "cycles_count": 720,
+ "cycles_produced": 1440,
+ "slow_cycles": 240,
+ "slow_loss_min": 40,
+ "warnings": [],
+ "stops": [
+  {
+   "record_id": "S01-D0",
+   "start": "2026-11-01T09:40:00+05:00",
+   "end": "2026-11-01T10:10:00+05:00",
+   "minutes": 30,
+   "message": {
+    "record_id": "S01-A0",
+    "time": "2026-11-01T09:40:07+05:00",
+    "text": "Зафиксировано падение давления в контуре"
+   },
+   "note": {
+    "record_id": "S01-N0",
+    "start": "2026-11-01T09:41:00+05:00",
+    "end": "2026-11-01T10:10:00+05:00",
+    "comment": "Устранили течь, после проверки запустились.",
+    "overlap_min": 29
+   },
+   "model": {
+    "engine": "local-naive-bayes",
+    "category": "поломка",
+    "conflict": false,
+    "evidence": [
+     {
+      "label": "поломка",
+      "quotes": [
+       "падение давления"
+      ],
+      "source": "message",
+      "record_id": "S01-A0"
+     },
+     {
+      "label": "поломка",
+      "quotes": [
+       "Устранили течь"
+      ],
+      "source": "note",
+      "record_id": "S01-N0"
+     }
+    ],
+    "question": "",
+    "by_source": {
+     "note": {
+      "p": 1,
+      "label": "поломка"
+     },
+     "message": {
+      "p": 1,
+      "label": "поломка"
+     }
+    },
+    "confidence": 0.99,
+    "engine_key": "local",
+    "explanation": "Станок (S01-A0): «падение давления» → поломка. Мастер (S01-N0): «Устранили течь» → поломка. Обе записи указывают на одну причину.",
+    "needs_review": false
+   },
+   "decision": null,
+   "final_category": "поломка",
+   "status": "модель"
+  },
+  {
+   "record_id": "S01-D2",
+   "start": "2026-11-01T14:00:00+05:00",
+   "end": "2026-11-01T14:20:00+05:00",
+   "minutes": 20,
+   "message": {
+    "record_id": "S01-A2",
+    "time": "2026-11-01T14:00:07+05:00",
+    "text": "Нижний уровень в бункере"
+   },
+   "note": {
+    "record_id": "S01-N2",
+    "start": "2026-11-01T14:01:00+05:00",
+    "end": "2026-11-01T14:20:00+05:00",
+    "comment": "Гранулу подвезли только к концу остановки.",
+    "overlap_min": 19
+   },
+   "model": {
+    "engine": "local-naive-bayes",
+    "category": "ожидание сырья",
+    "conflict": false,
+    "evidence": [
+     {
+      "label": "ожидание сырья",
+      "quotes": [
+       "уровень",
+       "бункере"
+      ],
+      "source": "message",
+      "record_id": "S01-A2"
+     },
+     {
+      "label": "ожидание сырья",
+      "quotes": [
+       "Гранулу подвезли"
+      ],
+      "source": "note",
+      "record_id": "S01-N2"
+     }
+    ],
+    "question": "",
+    "by_source": {
+     "note": {
+      "p": 1,
+      "label": "ожидание сырья"
+     },
+     "message": {
+      "p": 1,
+      "label": "ожидание сырья"
+     }
+    },
+    "confidence": 0.99,
+    "engine_key": "local",
+    "explanation": "Станок (S01-A2): «уровень», «бункере» → ожидание сырья. Мастер (S01-N2): «Гранулу подвезли» → ожидание сырья. Обе записи указывают на одну причину.",
+    "needs_review": false
+   },
+   "decision": null,
+   "final_category": "ожидание сырья",
+   "status": "модель"
+  }
+ ],
+ "timeline": [
+  {
+   "record_id": "S01-R0",
+   "state": "RUN",
+   "start": "2026-11-01T08:00:00+05:00",
+   "end": "2026-11-01T09:40:00+05:00",
+   "left": 0,
+   "width": 20.833
+  },
+  {
+   "record_id": "S01-D0",
+   "state": "STOP",
+   "start": "2026-11-01T09:40:00+05:00",
+   "end": "2026-11-01T10:10:00+05:00",
+   "left": 20.833,
+   "width": 6.25
+  },
+  {
+   "record_id": "S01-R1",
+   "state": "RUN",
+   "start": "2026-11-01T10:10:00+05:00",
+   "end": "2026-11-01T11:50:00+05:00",
+   "left": 27.083,
+   "width": 20.833
+  },
+  {
+   "record_id": "S01-B",
+   "state": "BREAK",
+   "start": "2026-11-01T11:50:00+05:00",
+   "end": "2026-11-01T12:20:00+05:00",
+   "left": 47.917,
+   "width": 6.25
+  },
+  {
+   "record_id": "S01-R2",
+   "state": "RUN",
+   "start": "2026-11-01T12:20:00+05:00",
+   "end": "2026-11-01T14:00:00+05:00",
+   "left": 54.167,
+   "width": 20.833
+  },
+  {
+   "record_id": "S01-D2",
+   "state": "STOP",
+   "start": "2026-11-01T14:00:00+05:00",
+   "end": "2026-11-01T14:20:00+05:00",
+   "left": 75,
+   "width": 4.167
+  },
+  {
+   "record_id": "S01-R3",
+   "state": "RUN",
+   "start": "2026-11-01T14:20:00+05:00",
+   "end": "2026-11-01T16:00:00+05:00",
+   "left": 79.167,
+   "width": 20.833
+  }
+ ],
+ "minutes_by_reason": {
+  "поломка": 30,
+  "переналадка": 0,
+  "ожидание сырья": 20,
+  "иное": 0,
+  "не определено": 0
+ },
+ "llm_enabled": false
+}

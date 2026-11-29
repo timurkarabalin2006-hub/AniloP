@@ -1,4 +1,5 @@
 """Smoke test: проходит основной сценарий кейса через работающий сервер."""
+
 import json
 import sys
 import time

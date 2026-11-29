@@ -1,12 +1,17 @@
-# Запуск всего прототипа одной командой:  docker compose up --build
-# Интерфейс: http://localhost:8000   API-документация: http://localhost:8000/docs
+# AniloP OEE: запуск одной командой — docker compose up --build
+#   http://localhost:8000        разбор смены
+#   http://localhost:8000/live   онлайн-эмулятор ТПА
+#   http://localhost:8000/docs   Swagger API
 services:
+  # PostgreSQL: данные кейса, решения мастера и их история, кэш модели, события эмулятора
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: anilop
       POSTGRES_USER: anilop
       POSTGRES_PASSWORD: anilop
+    ports:
+      - "5433:5432" # 5433 на хосте: 5432 часто занят локальным PostgreSQL
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -15,16 +20,40 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
-    build: .
-    depends_on:
-      postgres:
-        condition: service_healthy
+  # ML-сервис (Python): классификатор причин, SHAP, LLM, сводка, эмулятор
+  ml:
+    build:
+      context: .
+      dockerfile: Dockerfile.ml
     env_file:
       - path: .env
         required: false
     environment:
-      DATABASE_URL: postgresql+psycopg2://anilop:anilop@postgres:5432/anilop
+      DATA_DIR: /app/data/kdr
+    volumes:
+      - ./data/kdr:/app/data/kdr:ro
+    ports:
+      - "8001:8001"
+
+  # Основной API (NestJS) и интерфейс мастера (React)
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ml:
+        condition: service_started
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://anilop:anilop@postgres:5432/anilop
+      ML_URL: http://ml:8001
+      API_URL_FOR_EMULATOR: http://api:8000
+    volumes:
+      - ./data/kdr:/app/data/kdr:ro
     ports:
       - "8000:8000"
 

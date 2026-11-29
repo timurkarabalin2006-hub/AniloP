@@ -28,17 +28,19 @@
 |---|---|---|
 | Frontend | React 19 + TypeScript (Vite) | `frontend/src` |
 | UI | Tailwind CSS | `frontend/src/index.css` |
-| Backend | FastAPI (Python) | `backend/main.py` |
-| ORM | SQLAlchemy | `backend/storage.py` |
-| База данных | PostgreSQL (в Docker), SQLite для локального запуска | `docker-compose.yml` |
-| Обработка Excel | Pandas, OpenPyXL | `backend/data_loader.py`, `backend/reports.py` |
+| Backend (основной API) | NestJS + TypeScript | `api/src` |
+| ORM | Prisma | `api/prisma/schema.prisma` |
+| База данных | PostgreSQL | `docker-compose.yml` |
+| ML-сервис | FastAPI (Python) — только ИИ | `backend/ml_service.py` |
+| Импорт CSV/zip, Excel-отчёт | csv-parse, ExcelJS | `api/src/domain/csv.ts`, `api/src/reports` |
 | Machine Learning | CatBoost (+ наивный Байес в ансамбле) | `backend/ml_catboost.py`, `backend/classifier.py` |
 | Explainable AI | SHAP | `backend/ml_catboost.py` |
 | Визуализация | Apache ECharts | `frontend/src/components/ChartsSection.tsx` |
-| Формирование PDF | Playwright | `backend/reports.py` |
-| Авторизация | JWT, две роли (RBAC) | `backend/auth.py` |
+| Формирование PDF | Playwright (Chromium) | `api/src/reports/report.render.ts` |
+| Авторизация | JWT, две роли (RBAC) | `api/src/auth` |
 | Документация API | Swagger / OpenAPI | `/docs` |
-| Развёртывание | Docker, Docker Compose | `Dockerfile`, `docker-compose.yml` |
+| Развёртывание | Docker, Docker Compose | `api/Dockerfile`, `Dockerfile.ml`, `docker-compose.yml` |
+| Единый стиль кода | Prettier, ruff, EditorConfig | `.prettierrc.json`, `pyproject.toml`, `.editorconfig` |
 | Языковая модель (по ключу) | Claude или OpenAI | `backend/llm.py` |
 
 ## Контрольный пример S01 (проверяется тестами)
@@ -55,45 +57,63 @@
 
 После смены категории остановки 09:40 её 30 минут переходят в новую категорию. Общий простой остаётся 50 минут, OEE — 76 %.
 
+## Архитектура
+
+```
+Браузер мастера (React) ──► NestJS API (api/, :8000) ──► PostgreSQL
+                              │  расчёт OEE, почасовой лист, остановки, решения мастера,
+                              │  вход JWT, отчёты PDF/Excel, импорт CSV/zip, онлайн-события, Swagger
+                              ▼
+                             ML-сервис (backend/ml_service.py, Python, :8001)
+                                CatBoost + Байес, SHAP, LLM, ИИ-сводка, эмулятор ТПА
+                                эмулятор ──события──► NestJS /api/live/events
+```
+
+Весь продукт написан на TypeScript (API и интерфейс). На Python остаётся только ИИ: CatBoost и SHAP существуют лишь в Python. Ответы API описаны один раз в `api/src/contracts.ts`, по ним проверяются и NestJS, и React. Если ML-сервис недоступен, экран смены и OEE продолжают работать, причину мастер указывает вручную.
+
 ## Запуск
 
-### Docker (всё сразу: API, интерфейс, PostgreSQL)
+### Docker (всё сразу)
 ```bash
 git clone https://github.com/timurkarabalin2006-hub/AniloP
 cd AniloP
 docker compose up --build
 ```
-Интерфейс: http://localhost:8000, онлайн-эмулятор: http://localhost:8000/live, документация API: http://localhost:8000/docs.
+Интерфейс: http://localhost:8000, онлайн-эмулятор: http://localhost:8000/live, документация API: http://localhost:8000/docs. PostgreSQL доступен на хосте по порту 5433.
 
-### Без Docker (Windows)
+### Без Docker для API и ML (Windows), для разработки
 ```bat
-git clone https://github.com/timurkarabalin2006-hub/AniloP
-cd AniloP
+:: 1. база данных
+docker compose up -d postgres
+:: 2. ML-сервис
 python -m venv .venv
-.venv\Scripts\activate
+.venv\Scriptsctivate
 pip install -r requirements.txt
-python -m playwright install chromium
-python -m uvicorn backend.main:app --port 8000
-```
-Открыть http://127.0.0.1:8000. Собранный интерфейс лежит в `frontend/dist`, Node.js для запуска не нужен. Без Docker данные хранятся в SQLite (`data/anilop.db`); для PostgreSQL задайте `DATABASE_URL` в `.env`.
-
-Linux/macOS: те же шаги, активация — `source .venv/bin/activate`.
-
-**Пересобрать интерфейс** (после правок в `frontend/src`, нужен Node.js 20+):
-```bat
-cd frontend
+python -m uvicorn backend.ml_service:app --port 8001
+:: 3. интерфейс (собранная версия лежит в frontend/dist; пересобрать после правок)
+cd frontend && npm install && npm run build && cd ..
+:: 4. API, в другом окне
+cd api
 npm install
-npm run build
+set DATABASE_URL=postgresql://anilop:anilop@localhost:5433/anilop
+npx prisma db push
+npm run start:dev
 ```
-Для разработки: `npm run dev` (http://localhost:5173, запросы к API идут на порт 8000).
+Для разработки интерфейса: `cd frontend && npm run dev` (http://localhost:5173, запросы к API идут на порт 8000).
 
 **Вход.** По умолчанию вход не обязателен и правки доступны всем. Чтобы включить роли, в `.env` задайте `AUTH_REQUIRED=true`, `JWT_SECRET` и логины `DEMO_MASTER_*` (мастер, может править) и `DEMO_VIEWER_*` (руководитель, только просмотр), см. `.env.example`.
 
 **Ключ облачной модели** (необязательно, но с ним ИИ сильнее): скопировать `.env.example` в `.env` и вписать `ANTHROPIC_API_KEY` или `OPENAI_API_KEY`. Файл `.env` не попадает в репозиторий. Без ключа всё работает на локальной модели и правилах.
 
-**Тесты**: `python -m pytest -q`
+**PDF-отчёт** печатает Chromium: в Docker он уже есть, без Docker используются установленные Edge или Chrome (или путь в `CHROMIUM_PATH`).
 
-**Эмулятор из консоли** (сервер должен быть запущен):
+**Тесты и проверки:**
+- расчёт OEE, сценарий S01, почасовой лист, роли, отчёты, онлайн-режим: `cd api && npm test`
+- ИИ и ML-сервис: `python -m pytest -q`
+- весь сценарий кейса на работающем сервере: `python scripts_smoke.py`
+- стиль кода: `api/node_modules/.bin/prettier --check "api/src/**/*.ts" "frontend/src/**/*.{ts,tsx}"`, `ruff format --check backend emulator tests`
+
+**Эмулятор из консоли** (API должен быть запущен):
 ```bat
 python -m emulator.tpa_emulator --shift S01 --speed 120
 ```
@@ -147,14 +167,16 @@ python -m backend.evaluate --llm    # плюс языковая модель (н
 
 ## Структура
 ```
-backend/   main.py (API), oee.py (расчёт), classifier.py (причины остановок), ml_catboost.py (CatBoost + SHAP),
-           llm.py (Claude/OpenAI), assistant.py (сводка смены, вопросы), reports.py (PDF и Excel),
-           auth.py (JWT, роли), evaluate.py (проверка точности), data_loader.py (CSV),
-           storage.py (SQLAlchemy: решения, история, кэш, события), live.py (смена из потока событий)
+api/       NestJS: src/domain (CSV, расчёт OEE, почасовой лист, онлайн-смена), src/shifts (отчёт, решения мастера),
+           src/auth (JWT, роли), src/reports (HTML, PDF, Excel), src/import, src/live, src/contracts.ts (типы API),
+           prisma/schema.prisma (модель данных), test/ (Jest)
+backend/   ML-сервис: ml_service.py (HTTP), classifier.py (причины + основание вывода), ml_catboost.py (CatBoost + SHAP),
+           llm.py (Claude/OpenAI), assistant.py (сводка смены, вопросы), evaluate.py (проверка точности),
+           data_loader.py (CSV для эмулятора)
 emulator/  tpa_emulator.py — эмулятор ТПА
 frontend/  React + TypeScript + Tailwind + ECharts (src/), собранная версия в dist/
 data/kdr/  данные кейса (basic/S01, advanced S02–S10), train_reasons.csv — обучающая выборка
-tests/     контрольный пример, ИИ, авторизация, хранилище, отчёты
+tests/     ИИ и ML-сервис (pytest); scripts_smoke.py — сквозная проверка сценария кейса
 ```
 
 ## API (кратко)
@@ -179,7 +201,7 @@ tests/     контрольный пример, ИИ, авторизация, х
 Полная интерактивная документация: `/docs` (Swagger).
 
 ## Готовность к пилоту
-- **Развёртывание**: `docker compose up --build` поднимает API с интерфейсом и PostgreSQL. Для одного ПК мастера можно без Docker: один Python-процесс и файл SQLite.
+- **Развёртывание**: `docker compose up --build` поднимает API с интерфейсом, ML-сервис и PostgreSQL.
 - **Данные**: формат CSV из кейса (UTF-8, время с часовым поясом). Новые смены загружаются кнопкой. Для реального станка тот же формат событий, что у эмулятора, принимает `POST /api/live/events`, так что подключение OPC UA или MQTT сводится к адаптеру, который шлёт эти события.
 - **Кто вводит данные**: контроллер (состояния, сообщения, циклы), мастер (заметки и решение по причине), ОТК (выпуск и брак).
 - **Безопасность**: ключи и закрытые данные в репозиторий не попадают (`.env`, `*.db` в `.gitignore`).
@@ -195,5 +217,5 @@ Anilop — капитан Тимур Карабалин.
 - Слева журнал смен с OEE и недовыпуском, справа выбранная смена.
 - Главный элемент — **лента хода смены** по часам: работа серая, простои окрашены по причине, по клику открывается разбор остановки.
 - **«Куда ушёл выпуск»** (ECharts): от теоретического максимума через простои, медленные циклы и брак к годным, с линией плана.
-- Карточка остановки: обе записи, вывод ИИ, вклад слов по SHAP, выбор причины мастером и история решений.
+- Карточка остановки: обе записи с номерами и подчёркнутыми фразами, на которые опирается ИИ, вывод ИИ, вклад слов по SHAP, выбор причины мастером и история решений.
 - Шрифт Golos Text (OFL) лежит локально, интернет в цеху не нужен. Светлая и тёмная темы, адаптивная вёрстка, управление с клавиатуры.

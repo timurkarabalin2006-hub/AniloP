@@ -43,9 +43,7 @@ export function TopBar(p: Props) {
         <div className="ml-auto flex items-center gap-4 text-sm">
           {p.config && (
             <span className="hidden text-xs text-[var(--muted)] lg:inline" title="Кто определяет причины остановок">
-              {p.config.llm_enabled
-                ? `ИИ: ${provider} ${p.config.model ?? ""}`
-                : "ИИ: локальная модель, без интернета"}
+              {p.config.llm_enabled ? `ИИ: ${provider} ${p.config.model ?? ""}` : "ИИ: локальная модель, без интернета"}
             </span>
           )}
           {canEdit && (
@@ -61,7 +59,11 @@ export function TopBar(p: Props) {
                   e.target.value = "";
                 }}
               />
-              <button type="button" onClick={() => fileRef.current?.click()} className="hidden text-[var(--muted)] hover:text-[var(--text)] md:inline">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="hidden text-[var(--muted)] hover:text-[var(--text)] md:inline"
+              >
                 Загрузить данные
               </button>
             </>
@@ -85,7 +87,11 @@ export function TopBar(p: Props) {
               </button>
             </span>
           ) : (
-            <button type="button" onClick={p.onOpenAuth} className="font-medium text-[var(--accent)] hover:text-[var(--accent-hover)]">
+            <button
+              type="button"
+              onClick={p.onOpenAuth}
+              className="font-medium text-[var(--accent)] hover:text-[var(--accent-hover)]"
+            >
               Войти
             </button>
           )}

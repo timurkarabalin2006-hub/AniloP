@@ -53,7 +53,9 @@ export function Scoreboard({ r }: { r: ShiftReport }) {
       <div className={cell}>
         <div className="text-sm text-[var(--muted)]">Факт годных</div>
         <div className="mt-1 text-4xl font-semibold tracking-tight num">{nf(r.good, 0)}</div>
-        <div className="mt-1 text-xs text-[var(--faint)] num">выпущено {nf(r.produced, 0)}, брак {nf(r.rejected, 0)}</div>
+        <div className="mt-1 text-xs text-[var(--faint)] num">
+          выпущено {nf(r.produced, 0)}, брак {nf(r.rejected, 0)}
+        </div>
       </div>
       <div className={`${cell} ${behind ? "bg-[var(--danger-bg)]" : ""}`}>
         <div className="text-sm text-[var(--muted)]">{behind ? "Недовыпуск" : "Сверх плана"}</div>
@@ -89,7 +91,11 @@ function Losses({ r }: { r: ShiftReport }) {
     <div>
       <div className="mb-4 flex h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
         {rows.map(([n, , v], i) => (
-          <div key={n} style={{ width: `${(v / total) * 100}%`, opacity: 1 - i * 0.25 }} className="bg-[var(--muted)]" />
+          <div
+            key={n}
+            style={{ width: `${(v / total) * 100}%`, opacity: 1 - i * 0.25 }}
+            className="bg-[var(--muted)]"
+          />
         ))}
       </div>
       <ul className="divide-y divide-[var(--border)]">
@@ -117,7 +123,15 @@ function StopStatus({ s }: { s: StopItem }) {
   return <span className="text-[var(--faint)]">определил ИИ</span>;
 }
 
-function StopList({ r, selected, onSelect }: { r: ShiftReport; selected: string | null; onSelect: (id: string) => void }) {
+function StopList({
+  r,
+  selected,
+  onSelect,
+}: {
+  r: ShiftReport;
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
   if (!r.stops.length) return <p className="text-sm text-[var(--muted)]">Остановок не было.</p>;
   const byReason = Object.entries(r.minutes_by_reason).filter(([, v]) => v > 0);
   return (
@@ -133,9 +147,12 @@ function StopList({ r, selected, onSelect }: { r: ShiftReport; selected: string 
               <span className="h-8 w-1 rounded-full" style={{ background: reasonColor(s.final_category) }} />
               <span className="min-w-0">
                 <span className="block font-medium num">
-                  {hm(s.start)}–{hm(s.end)} <span className="font-normal text-[var(--muted)]">· {s.final_category}</span>
+                  {hm(s.start)}–{hm(s.end)}{" "}
+                  <span className="font-normal text-[var(--muted)]">· {s.final_category}</span>
                 </span>
-                <span className="block truncate text-xs"><StopStatus s={s} /></span>
+                <span className="block truncate text-xs">
+                  <StopStatus s={s} />
+                </span>
               </span>
               <span className="font-semibold num">{nf(s.minutes, 0)} мин</span>
             </button>
@@ -168,7 +185,8 @@ export function ShiftView(p: Props) {
   if (!r) return <p className="p-10 text-sm text-[var(--muted)]">Загружаю смену…</p>;
   const base = `/api/shifts/${encodeURIComponent(r.machine_id)}/${encodeURIComponent(r.shift_id)}/report`;
   const review = r.stops.filter((s) => s.model.needs_review && !s.decision).length;
-  const btn = "rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]";
+  const btn =
+    "rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]";
 
   return (
     <div className="space-y-4">
@@ -182,25 +200,41 @@ export function ShiftView(p: Props) {
           </p>
         </div>
         <div className="flex gap-2">
-          <a href={`${base}.pdf`} download className={btn}>PDF</a>
-          <a href={`${base}.xlsx`} download className={btn}>Excel</a>
+          <a href={`${base}.pdf`} download className={btn}>
+            PDF
+          </a>
+          <a href={`${base}.xlsx`} download className={btn}>
+            Excel
+          </a>
         </div>
       </header>
 
       {r.warnings.length > 0 && (
         <div className="rounded-md border border-[var(--warn)]/40 px-4 py-3 text-sm text-[var(--warn)]">
-          {r.warnings.map((w) => <p key={w}>{w}</p>)}
+          {r.warnings.map((w) => (
+            <p key={w}>{w}</p>
+          ))}
         </div>
       )}
 
       <Scoreboard r={r} />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <Section title="Смена по часам" meta={<span className="num">работа {nf(r.run_min, 0)} мин · остановки {nf(r.stop_min, 0)} мин</span>}>
+        <Section
+          title="Смена по часам"
+          meta={
+            <span className="num">
+              работа {nf(r.run_min, 0)} мин · остановки {nf(r.stop_min, 0)} мин
+            </span>
+          }
+        >
           <HourlySheet report={r} selectedStopId={p.selectedStopId} onSelectStop={p.onSelectStop} />
         </Section>
         <div className="space-y-4">
-          <Section title="Остановки" meta={review > 0 ? <span className="text-[var(--warn)]">проверить {review}</span> : undefined}>
+          <Section
+            title="Остановки"
+            meta={review > 0 ? <span className="text-[var(--warn)]">проверить {review}</span> : undefined}
+          >
             <StopList r={r} selected={p.selectedStopId} onSelect={p.onSelectStop} />
           </Section>
           <Section title="Куда ушли детали">
