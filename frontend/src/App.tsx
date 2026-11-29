@@ -26,7 +26,7 @@ export function App() {
     } catch {
       /* хранилище недоступно */
     }
-    return saved === "dark" ? "dark" : "light";
+    return saved === "light" ? "light" : "dark";
   });
 
   const [config, setConfig] = useState<ConfigResponse | null>(null);
@@ -223,7 +223,7 @@ export function App() {
           <aside className="border-b border-[var(--border)] p-3 lg:sticky lg:top-[49px] lg:h-[calc(100vh-49px)] lg:overflow-y-auto lg:border-b-0 lg:border-r">
             <ShiftRail shifts={shifts} selectedKey={selectedShiftKey} onSelect={loadShift} />
           </aside>
-          <main className="min-w-0 bg-[var(--sheet)] px-4 py-7 md:px-10">
+          <main className="min-w-0 px-4 py-7 md:px-10">
             <div className="mx-auto max-w-[1180px]">
               <ShiftView
                 report={report}

@@ -38,7 +38,7 @@ export function ShiftTimeline({ report, selectedStopId, onSelectStop, bounds }: 
 
   return (
     <figure className="m-0">
-      <div className="relative h-14 w-full overflow-hidden rounded-md bg-[var(--surface-2)]">
+      <div className="relative h-16 w-full overflow-hidden rounded-lg bg-[var(--surface-2)]">
         {report.timeline.map((seg) => {
           const g = pos(seg);
           const style = { left: `${g.left}%`, width: `${Math.max(g.width, 0.25)}%` };

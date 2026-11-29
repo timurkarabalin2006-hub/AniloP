@@ -186,15 +186,15 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
             </div>
           </header>
 
-          <div className="grid gap-x-10 gap-y-6 md:grid-cols-[auto_auto_1fr]">
-            <div>
+          <div className="grid gap-5 lg:grid-cols-[1fr_1fr_1.3fr]">
+            <div className="panel p-5">
               <div className="text-sm text-[var(--muted)]">Выпущено по циклам</div>
               <div className="mt-0.5 text-4xl font-semibold md:text-5xl tracking-tight num">
                 {report ? nf(report.cycles_produced, 0) : "0"}
               </div>
               <div className="mt-1 text-sm text-[var(--muted)]">деталей, брак узнаем от ОТК в конце смены</div>
             </div>
-            <div className="md:border-l md:border-[var(--border)] md:pl-10">
+            <div className="panel p-5">
               <div className="text-sm text-[var(--muted)]">OEE сейчас</div>
               <div className="mt-0.5 text-4xl font-semibold md:text-5xl tracking-tight num">
                 {report ? p1(report.oee) : "0,0"}
@@ -202,11 +202,12 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
               </div>
               <div className="mt-1 text-sm text-[var(--muted)]">пересчитывается с каждым событием</div>
             </div>
-            <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 md:border-l md:border-[var(--border)] md:pl-10">
-              <Factor label="Доступность" value={report?.availability ?? 0} hint={`простой ${nf(report?.stop_min ?? 0, 0)} мин`} />
-              <Factor label="Производительность" value={report?.performance ?? 0} hint="к идеальному циклу" />
+            <div className="grid gap-3">
+              <Factor label="Доступность" value={report?.availability ?? 0} hint={`простой ${nf(report?.stop_min ?? 0, 0)} мин`} color="var(--r-setup)" />
+              <Factor label="Производительность" value={report?.performance ?? 0} hint="к идеальному циклу" color="var(--r-material)" />
               <Factor
                 label="Качество"
+                color="var(--good)"
                 value={report && finished ? report.quality : null}
                 hint={report && finished ? `брак ${nf(report.rejected, 0)} шт` : "после ОТК"}
               />

@@ -24,7 +24,7 @@ export function ShiftRail({ shifts, selectedKey, onSelect }: Props) {
                 type="button"
                 onClick={() => onSelect(s.key)}
                 aria-current={active ? "true" : undefined}
-                className={`grid w-44 grid-cols-[1fr_auto] lg:w-full items-center gap-x-3 rounded-md px-2 py-2 text-left transition-colors ${active ? "bg-[var(--sheet)] shadow-[0_0_0_1px_var(--border)]" : "hover:bg-[var(--surface)]"}`}
+                className={`grid w-44 grid-cols-[1fr_auto] lg:w-full items-center gap-x-3 rounded-lg px-3 py-2 text-left transition-colors ${active ? "bg-[var(--surface)] shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-[var(--sheet)]"}`}
               >
                 <span className="font-medium">
                   {s.shift_id} <span className="font-normal text-[var(--muted)]">{s.machine_id}</span>
