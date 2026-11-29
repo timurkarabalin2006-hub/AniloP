@@ -45,11 +45,11 @@ export function Ring({ value, color, size = 84, stroke = 9 }: { value: number | 
   );
 }
 
-export function Factor({ label, value, hint, color }: { label: string; value: number | null; hint: string; color: string }) {
+export function Factor({ label, value, hint }: { label: string; value: number | null; hint: string; color?: string }) {
   return (
     <div className="panel flex items-center gap-4 p-4">
       <div className="relative">
-        <Ring value={value} color={color} size={72} stroke={8} />
+        <Ring value={value} color="var(--accent)" size={72} stroke={8} />
         <span className="absolute inset-0 grid place-items-center text-sm font-semibold num">{value === null ? "—" : Math.round(value * 100)}</span>
       </div>
       <div className="min-w-0">
@@ -79,7 +79,7 @@ export function Headline({ r }: { r: ShiftReport }) {
           Годных {nf(r.good, 0)} из плана {nf(r.target_good, 0)}
         </div>
         <div className="mt-5 h-3 overflow-hidden rounded-full bg-[var(--surface-2)]">
-          <div className="h-full rounded-full" style={{ width: `${share}%`, background: behind ? "var(--danger)" : "var(--good)" }} />
+          <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${share}%` }} />
         </div>
       </div>
       <div className="panel flex items-center gap-6 p-6">
@@ -93,10 +93,9 @@ export function Headline({ r }: { r: ShiftReport }) {
           </div>
         </div>
         <dl className="grid flex-1 gap-2 text-sm">
-          {rows.map(([k, v, c]) => (
+          {rows.map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-3">
               <dt className="flex items-center gap-2 text-[var(--muted)]">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />
                 {k}
               </dt>
               <dd className="font-semibold num">{v === null ? "—" : `${p1(v)} %`}</dd>
@@ -126,7 +125,7 @@ function Losses({ r }: { r: ShiftReport }) {
             <span className="font-semibold num">−{nf(pcs, 0)} шт</span>
           </div>
           <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
-            <div className="h-full rounded-full bg-[var(--r-break)]" style={{ width: `${(pcs / top) * 100}%` }} />
+            <div className="h-full rounded-full bg-[var(--muted)]" style={{ width: `${(pcs / top) * 100}%` }} />
           </div>
         </li>
       ))}

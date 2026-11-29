@@ -34,7 +34,7 @@ export function ShiftRail({ shifts, selectedKey, onSelect }: Props) {
                   {s.product}
                   {s.warnings > 0 && <span className="text-[var(--warn)]">, есть пропуски данных</span>}
                 </span>
-                <span className={`text-right text-xs num ${s.shortfall > 0 ? "text-[var(--danger)]" : "text-[var(--good)]"}`}>
+                <span className={`text-right text-xs num ${s.shortfall > 0 ? "text-[var(--danger)]" : "text-[var(--faint)]"}`}>
                   {s.shortfall > 0 ? `−${nf(s.shortfall, 0)}` : s.shortfall < 0 ? `+${nf(-s.shortfall, 0)}` : "план"}
                 </span>
               </button>

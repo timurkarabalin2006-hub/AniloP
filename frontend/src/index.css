@@ -46,15 +46,15 @@ html.dark {
   --border: #243142;
   --accent: #38bdf8;
   --accent-hover: #7dd3fc;
-  --run: #1c7a6b;
-  --break: #2a3646;
+  --run: #2a384b;
+  --break: #161e29;
   --good: #34d399;
   --warn: #fbbf24;
   --danger: #f87171;
-  --r-break: #ef5350;
-  --r-setup: #4c8dff;
-  --r-material: #f5a524;
-  --r-other: #a78bfa;
+  --r-break: #e5645f;
+  --r-setup: #5b8def;
+  --r-material: #e8b04a;
+  --r-other: #9a93c9;
   --r-unknown: #7c8aa0;
 }
 
