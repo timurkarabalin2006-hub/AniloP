@@ -1,8 +1,8 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
-import { Public, Roles } from "../auth/access.guard";
+import { CurrentUser, Public, Roles } from "../auth/access.guard";
 import { EDITORS } from "../auth/roles";
 import { ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
-import type { Config, Report, ShiftListItem } from "../contracts";
+import type { AuthUser, Config, Report, ShiftListItem } from "../contracts";
 import { compute } from "../domain/oee";
 import { CATEGORIES, shiftKey } from "../domain/types";
 import { DATA_DIR } from "../import/import.service";
@@ -96,10 +96,13 @@ export class ShiftsController {
     @Param("shift") s: string,
     @Param("stop") stop: string,
     @Body() body: { category: string; master?: string | null; comment?: string | null },
+    @CurrentUser() actor: AuthUser | null,
   ) {
     if (!(CATEGORIES as readonly string[]).includes(body?.category))
       throw new BadRequestException(`Категория должна быть одной из: ${CATEGORIES.join(", ")}`);
-    return this.reports.decide(key(m, s), stop, body.category, body.master, body.comment);
+    // кто подтвердил — из токена, а не из тела запроса (в демо без входа берём введённое имя)
+    const master = actor ? `${actor.title} (${actor.username})` : body.master;
+    return this.reports.decide(key(m, s), stop, body.category, master, body.comment);
   }
 
   @Delete("shifts/:machine/:shift/stops/:stop/decision")

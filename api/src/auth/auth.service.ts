@@ -52,7 +52,10 @@ export class AuthService implements OnApplicationBootstrap {
   constructor(private readonly db: PrismaService) {}
 
   private get secret(): string {
-    return process.env.JWT_SECRET || RUNTIME_SECRET;
+    const fromEnv = process.env.JWT_SECRET;
+    // шаблонное значение из .env.example публично известно — игнорируем его (секрет на время работы случайный)
+    if (!fromEnv || fromEnv === "change-me-in-production") return RUNTIME_SECRET;
+    return fromEnv;
   }
 
   /** AUTH_REQUIRED=true: без входа нельзя ничего, кроме публичных маршрутов. */
@@ -67,6 +70,9 @@ export class AuthService implements OnApplicationBootstrap {
 
   // ------------------------------------------------------------ учётки из .env
   async onApplicationBootstrap() {
+    if (this.required && (!process.env.JWT_SECRET || process.env.JWT_SECRET === "change-me-in-production")) {
+      this.log.warn("JWT_SECRET не задан (или шаблонный): используется случайный секрет, входы сбросятся при перезапуске");
+    }
     const seeds: [string | undefined, string | undefined, Role][] = [
       [process.env.ADMIN_USER, process.env.ADMIN_PASS, "admin"],
       [process.env.DEMO_MANAGER_USER, process.env.DEMO_MANAGER_PASS, "manager"],

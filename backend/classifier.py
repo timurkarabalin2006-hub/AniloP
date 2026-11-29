@@ -359,7 +359,7 @@ def classify_local(
         k, (category, conf) = next(iter(informative.items()))
         other = "заметка мастера" if k == "message" else "сообщение станка"
         expl = f"{cites}Причину называет только одна запись; {other} её не уточняет."
-        needs = conf < 0.6
+        needs = conf < 0.7
     else:
         (cm, pm), (cn, pn) = informative["message"], informative["note"]
         if cm == cn:
