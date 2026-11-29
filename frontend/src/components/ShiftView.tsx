@@ -4,7 +4,7 @@ import { dayText, hm, nf, p1 } from "../utils/format";
 import { AiNotes } from "./AiNotes";
 import { lossBreakdown } from "./LossChart";
 import { ShiftTimeline, TimelineLegend } from "./ShiftTimeline";
-import { StopsTable } from "./StopsTable";
+import { ReasonBars, StopsTable } from "./StopsTable";
 
 interface Props {
   report: ShiftReport | null;
@@ -189,6 +189,13 @@ export function ShiftView(p: Props) {
           <TimelineLegend categories={p.categories} />
         </div>
         <StopsTable report={r} selectedStopId={p.selectedStopId} onSelectStop={p.onSelectStop} />
+        <div className="mt-6 border-t border-[var(--border)] pt-4">
+          <div className="mb-3 flex items-baseline justify-between text-sm">
+            <span className="font-medium">Минуты простоя по причинам</span>
+            <span className="text-[var(--muted)] num">всего {nf(r.stop_min, 0)} мин, меняется после решения мастера</span>
+          </div>
+          <ReasonBars byReason={r.minutes_by_reason} />
+        </div>
       </Section>
 
       <details className="panel group p-5">
