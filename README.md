@@ -131,6 +131,8 @@ npm run start:dev
 - расчёт OEE, сценарий S01, почасовой лист, роли, отчёты, онлайн-режим: `cd api && npm test`
 - ИИ и ML-сервис: `python -m pytest -q`
 - весь сценарий кейса на работающем сервере: `python scripts_smoke.py`
+- **соответствие требованиям хакатона** (28 приёмочных тестов: загрузка S01, A/P/Q/OEE с допуском жюри, ИИ на 09:40 со ссылками на S01-A0 и S01-N0, смена категории с 50 мин и 76 %, эмулятор, качество данных, отчёты, роли, ключ вне репозитория) — на работающей системе:
+  `ACCEPT_ADMIN_USER=admin ACCEPT_ADMIN_PASS=… python -m pytest tests/acceptance -v` (на сервере добавить `ACCEPT_BASE=http://<IP>`)
 - стиль кода: `api/node_modules/.bin/prettier --check "api/src/**/*.ts" "frontend/src/**/*.{ts,tsx}"`, `ruff format --check backend emulator tests`
 
 **Эмулятор из консоли** (API должен быть запущен):
