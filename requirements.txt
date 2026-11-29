@@ -12,7 +12,7 @@ sqlalchemy
 psycopg2-binary
 # ML и объяснимость
 catboost
-shap
+shap  # необязательно: включается USE_SHAP_LIB=1
 numpy
 # языковые модели (необязательно, по ключу в .env)
 anthropic

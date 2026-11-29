@@ -5,12 +5,15 @@
 predict_proba(text) -> {метка: вероятность}, плюс explain(text) -> вклад слов в решение.
 
 SHAP-значения считаются библиотекой shap (TreeExplainer) по обученным деревьям CatBoost.
-Если shap недоступен, используются встроенные SHAP-значения CatBoost — результат тот же.
+По умолчанию используются встроенные SHAP-значения CatBoost; библиотека shap включается USE_SHAP_LIB=1.
 """
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
+
+
 
 import numpy as np
 
@@ -80,7 +83,12 @@ class CatBoostReasons:
     # ------------------------------------------------------------ SHAP
     def _shap(self, x: np.ndarray) -> np.ndarray:
         """SHAP-значения формы (признаки, классы)."""
+        # Библиотека shap содержит нативный модуль, который на части Windows-машин падает
+        # и роняет весь процесс. Поэтому по умолчанию берём встроенные SHAP-значения CatBoost
+        # (те же значения Шепли для деревьев); shap включается явно: USE_SHAP_LIB=1.
         try:
+            if os.environ.get("USE_SHAP_LIB") != "1":
+                raise RuntimeError("builtin")
             import shap
 
             if self._explainer is None:

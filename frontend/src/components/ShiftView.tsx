@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import type { AskResponse, ShiftAiSummary, ShiftReport } from "../types";
 import { dayText, hm, nf, p1 } from "../utils/format";
 import { AiNotes } from "./AiNotes";
-import { LossChart } from "./LossChart";
+import { lossBreakdown } from "./LossChart";
 import { ShiftTimeline, TimelineLegend } from "./ShiftTimeline";
-import { ReasonBars, StopsTable } from "./StopsTable";
+import { StopsTable } from "./StopsTable";
 
 interface Props {
   report: ShiftReport | null;
@@ -64,53 +64,73 @@ export function Factor({ label, value, hint, color }: { label: string; value: nu
 export function Headline({ r }: { r: ShiftReport }) {
   const behind = r.shortfall > 0;
   const share = r.target_good ? Math.min(100, (r.good / r.target_good) * 100) : 0;
+  const rows: [string, number | null, string][] = [
+    ["Доступность", r.availability, "var(--r-setup)"],
+    ["Производительность", r.performance, "var(--r-material)"],
+    ["Качество", r.quality, "var(--good)"],
+  ];
   return (
-    <div className="grid gap-5 lg:grid-cols-[1.1fr_1.1fr_1.3fr]">
-      <div className="panel p-5">
-        <div className="text-sm text-[var(--muted)]">Годных деталей</div>
-        <div className="mt-1 flex items-baseline gap-2">
-          <span className="text-5xl font-semibold tracking-tight num">{nf(r.good, 0)}</span>
-          <span className="text-lg text-[var(--muted)] num">из {nf(r.target_good, 0)}</span>
+    <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+      <div className="panel p-6">
+        <div className={`text-3xl font-semibold tracking-tight md:text-4xl ${behind ? "text-[var(--danger)]" : "text-[var(--good)]"}`}>
+          {behind ? `Не хватило ${nf(r.shortfall, 0)} шт` : `План выполнен, +${nf(-r.shortfall, 0)} шт`}
         </div>
-        <div className="mt-4 h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
+        <div className="mt-2 text-[var(--muted)] num">
+          Годных {nf(r.good, 0)} из плана {nf(r.target_good, 0)}
+        </div>
+        <div className="mt-5 h-3 overflow-hidden rounded-full bg-[var(--surface-2)]">
           <div className="h-full rounded-full" style={{ width: `${share}%`, background: behind ? "var(--danger)" : "var(--good)" }} />
         </div>
-        <div className={`mt-2 text-sm font-medium num ${behind ? "text-[var(--danger)]" : "text-[var(--good)]"}`}>
-          {behind ? `недодали ${nf(r.shortfall, 0)} шт` : `план выполнен, +${nf(-r.shortfall, 0)} шт`}
+      </div>
+      <div className="panel flex items-center gap-6 p-6">
+        <div className="relative shrink-0">
+          <Ring value={r.oee} color="var(--accent)" size={112} stroke={11} />
+          <div className="absolute inset-0 grid place-items-center text-center">
+            <div>
+              <div className="text-2xl font-semibold num leading-none">{p1(r.oee)}%</div>
+              <div className="mt-1 text-xs text-[var(--muted)]">OEE</div>
+            </div>
+          </div>
         </div>
-        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--border)] pt-4 text-sm">
-          {([
-            ["Выпущено всего", nf(r.cycles_produced, 0)],
-            ["Брак", nf(r.rejected, 0)],
-            ["Работа", `${nf(r.run_min, 0)} мин`],
-            ["Простой", `${nf(r.stop_min, 0)} мин`],
-          ] as [string, string][]).map(([k, v]) => (
-            <div key={k}>
-              <dt className="text-xs text-[var(--faint)]">{k}</dt>
-              <dd className="font-medium num">{v}</dd>
+        <dl className="grid flex-1 gap-2 text-sm">
+          {rows.map(([k, v, c]) => (
+            <div key={k} className="flex items-center justify-between gap-3">
+              <dt className="flex items-center gap-2 text-[var(--muted)]">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />
+                {k}
+              </dt>
+              <dd className="font-semibold num">{v === null ? "—" : `${p1(v)} %`}</dd>
             </div>
           ))}
         </dl>
       </div>
-      <div className="panel flex items-center gap-5 p-5">
-        <div className="relative">
-          <Ring value={r.oee} color="var(--accent)" size={128} stroke={12} />
-        </div>
-        <div>
-          <div className="text-sm text-[var(--muted)]">OEE</div>
-          <div className="text-5xl font-semibold tracking-tight num leading-none">
-            {p1(r.oee)}
-            <span className="ml-1 text-2xl text-[var(--muted)]">%</span>
-          </div>
-          <div className="mt-2 text-sm text-[var(--muted)] num">максимум {nf(r.theoretical_max, 0)} шт</div>
-        </div>
-      </div>
-      <div className="grid gap-3">
-        <Factor label="Доступность" value={r.availability} hint={`простой ${nf(r.stop_min, 0)} мин`} color="var(--r-setup)" />
-        <Factor label="Производительность" value={r.performance} hint={`${nf(r.slow_cycles, 0)} медленных циклов`} color="var(--r-material)" />
-        <Factor label="Качество" value={r.quality} hint={`брак ${nf(r.rejected, 0)} шт`} color="var(--good)" />
-      </div>
     </div>
+  );
+}
+
+function Losses({ r }: { r: ShiftReport }) {
+  const b = lossBreakdown(r);
+  const rows: [string, string, number][] = [
+    ["Простои", `${nf(r.stop_min, 0)} мин`, b.stops],
+    ["Медленная работа", `${nf(r.slow_cycles, 0)} медленных циклов`, b.speed],
+    ["Брак", `${nf(r.rejected, 0)} шт`, b.scrap],
+  ];
+  if (b.nodata) rows.splice(1, 0, ["Нет данных со станка", `${nf(r.no_signal_min, 0)} мин`, b.nodata]);
+  const top = Math.max(...rows.map((x) => x[2]), 1);
+  return (
+    <ul className="space-y-4">
+      {rows.map(([name, hint, pcs]) => (
+        <li key={name}>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="font-medium">{name} <span className="text-sm font-normal text-[var(--faint)]">{hint}</span></span>
+            <span className="font-semibold num">−{nf(pcs, 0)} шт</span>
+          </div>
+          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
+            <div className="h-full rounded-full bg-[var(--r-break)]" style={{ width: `${(pcs / top) * 100}%` }} />
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -151,40 +171,34 @@ export function ShiftView(p: Props) {
 
       <Headline r={r} />
 
+      <Section title="Почему не хватило деталей" meta={<span className="num">максимум за смену {nf(r.theoretical_max, 0)} шт</span>}>
+        <Losses r={r} />
+      </Section>
+
       <Section
-        title="Ход смены"
+        title="Остановки"
         meta={
-          <span className="num">
-            работа {nf(r.run_min, 0)} мин, простой {nf(r.stop_min, 0)} мин
+          <span>
+            нажмите на остановку, чтобы увидеть причину
             {review > 0 && <span className="text-[var(--warn)]">, проверить {review}</span>}
           </span>
         }
       >
         <ShiftTimeline report={r} selectedStopId={p.selectedStopId} onSelectStop={p.onSelectStop} />
-        <div className="mt-3">
+        <div className="mt-3 mb-5">
           <TimelineLegend categories={p.categories} />
         </div>
-      </Section>
-
-      <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-        <Section title="Куда ушёл выпуск" meta="в деталях">
-          <LossChart report={r} theme={p.theme} />
-        </Section>
-        <Section title="Простой по причинам">
-          <ReasonBars byReason={r.minutes_by_reason} />
-          <p className="mt-4 text-xs text-[var(--faint)]">
-            Мастер может поменять причину в карточке остановки. Минуты перейдут в новую причину, OEE не изменится.
-          </p>
-        </Section>
-      </div>
-
-      <Section title="Остановки" meta="нажмите на строку, чтобы разобрать">
         <StopsTable report={r} selectedStopId={p.selectedStopId} onSelectStop={p.onSelectStop} />
       </Section>
 
-      <Section title="Разбор смены">
-        <AiNotes summary={p.summary} loading={p.loadingSummary} llmEnabled={p.llmEnabled} onAsk={p.onAsk} />
-      </Section>
+      <details className="panel group p-5">
+        <summary className="cursor-pointer list-none text-lg font-semibold tracking-tight">
+          Рекомендации и вопрос ИИ <span className="ml-2 text-sm font-normal text-[var(--muted)]">показать</span>
+        </summary>
+        <div className="mt-4">
+          <AiNotes summary={p.summary} loading={p.loadingSummary} llmEnabled={p.llmEnabled} onAsk={p.onAsk} />
+        </div>
+      </details>
     </div>
   );
 }
