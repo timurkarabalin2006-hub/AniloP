@@ -38,12 +38,12 @@ export function AuthModal({ open, onClose, onLogin }: AuthModalProps) {
       aria-modal="true"
       aria-label="Вход в систему"
     >
-      <div className="apple-card relative w-full max-w-sm p-7 shadow-2xl">
+      <div className="relative w-full max-w-sm rounded-lg border border-[var(--border)] bg-[var(--sheet)] p-7 shadow-xl">
         <button
           type="button"
           onClick={onClose}
           aria-label="Закрыть"
-          className="absolute right-5 top-5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--text)]"
+          className="absolute right-5 top-5 inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:text-[var(--text)]"
         >
           <X className="h-4 w-4" />
         </button>
@@ -63,7 +63,7 @@ export function AuthModal({ open, onClose, onLogin }: AuthModalProps) {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="master или viewer"
-              className="w-full rounded-xl bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] border border-[var(--border)]"
+              className="w-full rounded-md bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] border border-[var(--border)]"
             />
           </div>
           <div>
@@ -73,14 +73,14 @@ export function AuthModal({ open, onClose, onLogin }: AuthModalProps) {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] border border-[var(--border)]"
+              className="w-full rounded-md bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] border border-[var(--border)]"
             />
           </div>
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-full bg-[var(--accent)] py-2.5 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors"
+            className="w-full rounded-md bg-[var(--text)] py-2.5 text-sm font-medium text-[var(--sheet)] hover:opacity-90 disabled:opacity-50 transition-colors"
           >
             {loading ? "Входим…" : "Войти"}
           </button>

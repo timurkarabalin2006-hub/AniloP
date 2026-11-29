@@ -138,18 +138,13 @@ export interface ShiftReport {
 }
 
 export interface ShiftAiSummary {
-  summary?: string;
   headline?: string;
-  drivers?: string[];
+  bullets?: string[];
   actions?: string[];
-  clarify?: string[];
+  questions?: string[];
   engine: string;
-  losses?: {
-    stops?: number;
-    speed?: number;
-    scrap?: number;
-    nodata?: number;
-  };
+  /** потери выпуска в штуках: остановки, скорость, брак, нет данных */
+  losses?: Record<string, number>;
 }
 
 export interface AskResponse {

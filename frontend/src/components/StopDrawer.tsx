@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, RotateCcw, Sparkles, X } from "lucide-react";
-import type { StopDecision, StopItem } from "../types";
+import { X } from "lucide-react";
+import type { ExplainToken, StopDecision, StopItem } from "../types";
 import { hm, nf, reasonColor } from "../utils/format";
 
 interface StopDrawerProps {
@@ -14,16 +14,42 @@ interface StopDrawerProps {
   onReclassify: (stopId: string) => Promise<void>;
 }
 
-export function StopDrawer({
-  stop,
-  categories,
-  canEdit,
-  history,
-  onClose,
-  onSave,
-  onUndo,
-  onReclassify,
-}: StopDrawerProps) {
+function Record({ who, time, text, tokens }: { who: string; time?: string; text?: string; tokens?: ExplainToken[] }) {
+  const max = Math.max(1e-6, ...(tokens ?? []).map((t) => Math.abs(t.weight)));
+  return (
+    <div className="rounded-md border border-[var(--border)] bg-[var(--sheet)] p-3.5">
+      <div className="flex justify-between text-xs text-[var(--muted)]">
+        <span>{who}</span>
+        {time && <span className="num">{hm(time)}</span>}
+      </div>
+      <p className="mt-1 text-sm">{text || <span className="text-[var(--faint)]">записи нет</span>}</p>
+      {tokens && tokens.length > 0 && (
+        <ul className="mt-3 space-y-1">
+          {tokens.map((t) => (
+            <li key={t.token} className="grid grid-cols-[96px_1fr_44px] items-center gap-2 text-xs">
+              <span className="truncate">{t.token}</span>
+              <span className="h-1.5 rounded-sm bg-[var(--surface-2)]">
+                <span
+                  className="block h-1.5 rounded-sm"
+                  style={{
+                    width: `${Math.max(6, (Math.abs(t.weight) / max) * 100)}%`,
+                    background: t.weight >= 0 ? "var(--text)" : "var(--faint)",
+                  }}
+                />
+              </span>
+              <span className="text-right text-[var(--muted)] num">
+                {t.weight >= 0 ? "+" : "−"}
+                {Math.abs(t.weight).toFixed(2).replace(".", ",")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function StopDrawer({ stop, categories, canEdit, history, onClose, onSave, onUndo, onReclassify }: StopDrawerProps) {
   const [picked, setPicked] = useState("");
   const [master, setMaster] = useState("");
   const [comment, setComment] = useState("");
@@ -36,267 +62,172 @@ export function StopDrawer({
     setComment(stop.decision?.comment || "");
   }, [stop, categories]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   if (!stop) return null;
-
-  const handleSave = async () => {
-    if (!picked) return;
+  const m = stop.model;
+  const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     try {
-      await onSave(stop.record_id, picked, master, comment);
+      await fn();
     } finally {
       setBusy(false);
     }
   };
-
-  const handleUndo = async () => {
-    setBusy(true);
-    try {
-      await onUndo(stop.record_id);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleReclassify = async () => {
-    setBusy(true);
-    try {
-      await onReclassify(stop.record_id);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const hasTokens = !!(m.explain_tokens?.message?.length || m.explain_tokens?.note?.length);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="h-full w-full max-w-lg overflow-y-auto bg-[var(--bg)] p-6 shadow-2xl border-l border-[var(--border)]">
-        <div className="flex items-start justify-between gap-4">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" role="dialog" aria-modal="true" aria-label="Разбор остановки" onClick={onClose}>
+      <div
+        className="h-full w-full max-w-[520px] overflow-y-auto border-l border-[var(--border)] bg-[var(--bg)] shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 flex items-start justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)] px-6 py-4">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight">Разбор остановки</h2>
-            <p className="mt-0.5 text-sm text-[var(--muted)]">
-              {hm(stop.start)}–{hm(stop.end)} · {nf(stop.minutes, 1)} мин
-            </p>
+            <h2 className="text-lg font-semibold tracking-tight num">
+              Остановка {hm(stop.start)}–{hm(stop.end)}
+            </h2>
+            <p className="text-sm text-[var(--muted)] num">{nf(stop.minutes, 0)} мин простоя</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Закрыть"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]"
-          >
-            <X className="h-4 w-4" />
+          <button type="button" onClick={onClose} aria-label="Закрыть" className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]">
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-2xl bg-[var(--surface)] p-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Станок записал
-            </span>
-            <p className="mt-1.5 text-sm text-[var(--text)]">
-              {stop.message?.text || <span className="text-[var(--muted)]">Сообщений нет</span>}
-            </p>
-            {stop.message?.code && (
-              <span className="mt-2 inline-block text-[11px] text-[var(--muted)]">
-                Код: {stop.message.code}
-              </span>
+        <div className="space-y-6 px-6 py-5">
+          <div className="space-y-2.5">
+            <Record who="Сообщение станка" time={stop.message?.time} text={stop.message?.text} tokens={m.explain_tokens?.message} />
+            <Record who="Заметка мастера" time={stop.note?.time} text={stop.note?.comment} tokens={m.explain_tokens?.note} />
+            {hasTokens && (
+              <p className="text-xs text-[var(--faint)]">
+                Полоски показывают, какие слова повлияли на решение локальной модели (SHAP): длиннее полоска, сильнее влияние.
+              </p>
             )}
           </div>
 
-          <div className="rounded-2xl bg-[var(--surface)] p-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Мастер записал
-            </span>
-            <p className="mt-1.5 text-sm text-[var(--text)]">
-              {stop.note?.comment || <span className="text-[var(--muted)]">Заметки нет</span>}
-            </p>
-            {stop.note?.author && (
-              <span className="mt-2 inline-block text-[11px] text-[var(--muted)]">
-                Автор: {stop.note.author}
+          <div>
+            <h3 className="text-sm font-semibold">Вывод ИИ</h3>
+            <div className="mt-2 flex items-center gap-3">
+              <span className="inline-flex items-center gap-2 text-base font-medium">
+                <span className="h-3 w-3 rounded-sm" style={{ background: reasonColor(m.category) }} />
+                {m.category}
               </span>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-4 rounded-2xl bg-[var(--surface)] p-4 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold">
-              <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>Вердикт ИИ:</span>
-              <span
-                className="rounded-full px-2.5 py-0.5 text-xs text-white"
-                style={{ backgroundColor: reasonColor(stop.model.category) }}
-              >
-                {stop.model.category}
-              </span>
-              <span className="text-[var(--muted)] font-normal">
-                {Math.round(stop.model.confidence * 100)}%
-              </span>
+              <span className="text-sm text-[var(--muted)] num">уверенность {Math.round(m.confidence * 100)} %</span>
             </div>
-
-            {stop.model.conflict && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--warn)]/15 px-2.5 py-0.5 text-[11px] font-medium text-[var(--warn)]">
-                <AlertTriangle className="h-3 w-3" />
-                Противоречие
-              </span>
+            {(m.conflict || m.needs_review) && (
+              <p className={`mt-2 text-sm font-medium ${m.conflict ? "text-[var(--danger)]" : "text-[var(--warn)]"}`}>
+                {m.conflict ? "Записи станка и мастера противоречат друг другу." : "Записи не называют причину однозначно."}
+              </p>
+            )}
+            {m.explanation && <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">{m.explanation}</p>}
+            {m.question && (
+              <p className="mt-2 rounded-md bg-[var(--surface-2)] px-3 py-2 text-sm">
+                Уточнить у мастера: {m.question}
+              </p>
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => run(() => onReclassify(stop.record_id))}
+                className="mt-3 text-sm text-[var(--accent)] hover:text-[var(--accent-hover)] disabled:opacity-50"
+              >
+                Пересчитать вывод
+              </button>
             )}
           </div>
 
-          <p className="text-xs leading-relaxed text-[var(--text)]">{stop.model.explanation}</p>
-
-          {stop.model.question && (
-            <p className="text-xs text-[var(--accent)]">Уточнение: {stop.model.question}</p>
-          )}
-
-          {(stop.model.explain_tokens?.message?.length || stop.model.explain_tokens?.note?.length) ? (
-            <div className="pt-1 space-y-2">
-              <span className="block text-[11px] text-[var(--muted)]">
-                Какие слова повлияли на решение (SHAP)
-              </span>
-              {(["message", "note"] as const).map((src) => {
-                const toks = stop.model.explain_tokens?.[src];
-                if (!toks?.length) return null;
-                const max = Math.max(...toks.map((t) => Math.abs(t.weight)), 1e-6);
+          <div className="border-t border-[var(--border)] pt-5">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-sm font-semibold">Причина по решению мастера</h3>
+              {stop.decision && <span className="text-xs text-[var(--good)]">подтверждено</span>}
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Причина">
+              {categories.map((cat) => {
+                const active = picked === cat;
                 return (
-                  <div key={src}>
-                    <span className="text-[11px] text-[var(--muted)]">
-                      {src === "message" ? "Станок" : "Мастер"}
-                    </span>
-                    <ul className="mt-1 space-y-1">
-                      {toks.map((t) => (
-                        <li key={t.token} className="flex items-center gap-2 text-xs">
-                          <span className="w-28 shrink-0 truncate">{t.token}</span>
-                          <span className="h-1.5 flex-1 rounded-full bg-[var(--bg)]">
-                            <span
-                              className="block h-1.5 rounded-full"
-                              style={{
-                                width: `${Math.max(6, (Math.abs(t.weight) / max) * 100)}%`,
-                                backgroundColor: t.weight >= 0 ? "var(--accent)" : "var(--muted)",
-                              }}
-                            />
-                          </span>
-                          <span className="w-12 shrink-0 text-right tabular-nums text-[var(--muted)]">
-                            {t.weight >= 0 ? "+" : "−"}
-                            {Math.abs(t.weight).toFixed(2)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <button
+                    key={cat}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={!canEdit}
+                    onClick={() => setPicked(cat)}
+                    className={`flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:opacity-60 ${active ? "border-[var(--text)] bg-[var(--sheet)] font-medium" : "border-[var(--border)] hover:bg-[var(--surface)]"}`}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-sm" style={{ background: reasonColor(cat) }} />
+                    {cat}
+                  </button>
                 );
               })}
             </div>
-          ) : null}
 
-          {canEdit && (
-            <button
-              type="button"
-              onClick={handleReclassify}
-              disabled={busy}
-              className="inline-flex items-center gap-1 text-[11px] text-[var(--accent)] hover:underline disabled:opacity-50"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Пересчитать модель
-            </button>
-          )}
-        </div>
-
-        <div className="mt-5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Решение мастера</h3>
-            {stop.decision && (
-              <span className="inline-flex items-center gap-1 text-xs text-[var(--good)]">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Подтверждено
-              </span>
+            {canEdit ? (
+              <div className="mt-4 space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-[var(--muted)]">
+                    Мастер
+                    <input
+                      value={master}
+                      onChange={(e) => setMaster(e.target.value)}
+                      placeholder="Фамилия"
+                      className="mt-1 block w-full rounded-md border border-[var(--border)] bg-[var(--sheet)] px-3 py-2 text-sm text-[var(--text)]"
+                    />
+                  </label>
+                  <label className="text-xs text-[var(--muted)]">
+                    Комментарий
+                    <input
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                      placeholder="необязательно"
+                      className="mt-1 block w-full rounded-md border border-[var(--border)] bg-[var(--sheet)] px-3 py-2 text-sm text-[var(--text)]"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    disabled={busy || !picked}
+                    onClick={() => run(() => onSave(stop.record_id, picked, master, comment))}
+                    className="rounded-md bg-[var(--text)] px-4 py-2 text-sm font-medium text-[var(--sheet)] hover:opacity-90 disabled:opacity-40"
+                  >
+                    {busy ? "Сохраняю…" : "Сохранить причину"}
+                  </button>
+                  {stop.decision && (
+                    <button type="button" disabled={busy} onClick={() => run(() => onUndo(stop.record_id))} className="text-sm text-[var(--muted)] hover:text-[var(--text)]">
+                      Вернуть вывод ИИ
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-[var(--faint)]">Минуты перейдут в выбранную причину, модель дообучится на этом решении.</p>
+              </div>
+            ) : (
+              <p className="mt-3 text-sm text-[var(--muted)]">Режим просмотра: менять причины может только мастер.</p>
             )}
           </div>
 
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {categories.map((cat) => {
-              const active = picked === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  disabled={!canEdit}
-                  onClick={() => setPicked(cat)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
-                    active
-                      ? "bg-[var(--accent)] text-white shadow-sm"
-                      : "bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-2)]"
-                  } disabled:opacity-60`}
-                >
-                  {cat}
-                </button>
-              );
-            })}
-          </div>
-
-          {canEdit ? (
-            <div className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs text-[var(--muted)] mb-1">Мастер</label>
-                <input
-                  type="text"
-                  value={master}
-                  onChange={(e) => setMaster(e.target.value)}
-                  placeholder="Фамилия"
-                  className="w-full rounded-xl bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--text)] border border-[var(--border)]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[var(--muted)] mb-1">Комментарий</label>
-                <input
-                  type="text"
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder="Необязательно"
-                  className="w-full rounded-xl bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--text)] border border-[var(--border)]"
-                />
-              </div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={busy || !picked}
-                  onClick={handleSave}
-                  className="rounded-full bg-[var(--accent)] px-5 py-2 text-xs font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors"
-                >
-                  {busy ? "Сохраняем…" : "Сохранить причину"}
-                </button>
-                {stop.decision && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleUndo}
-                    className="rounded-full bg-[var(--surface)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-2)] disabled:opacity-50 transition-colors"
-                  >
-                    Вернуть вариант ИИ
-                  </button>
-                )}
-              </div>
+          {history.length > 0 && (
+            <div className="border-t border-[var(--border)] pt-5">
+              <h3 className="text-sm font-semibold">История решений</h3>
+              <ul className="mt-2 divide-y divide-[var(--border)] text-sm">
+                {history.map((h, i) => (
+                  <li key={i} className="py-2">
+                    <span className="font-medium">{h.category}</span>
+                    <span className="text-[var(--muted)]">
+                      {h.master ? `, ${h.master}` : ""}
+                      {h.decided_at ? `, ${h.decided_at.slice(0, 16).replace("T", " ")}` : ""}
+                      {h.comment ? `: ${h.comment}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
-          ) : (
-            <p className="mt-3 text-xs text-[var(--muted)]">
-              Вы вошли в режиме просмотра. Изменять причины может только мастер.
-            </p>
           )}
         </div>
-
-        {history.length > 0 && (
-          <div className="mt-6 border-t border-[var(--border)] pt-4">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              История решений
-            </h4>
-            <ul className="mt-2 space-y-2 text-xs text-[var(--muted)]">
-              {history.map((h, i) => (
-                <li key={i} className="rounded-xl bg-[var(--surface)] px-3 py-2">
-                  <span className="font-medium text-[var(--text)]">{h.category}</span>
-                  {h.master ? ` · ${h.master}` : ""}
-                  {h.comment ? ` — ${h.comment}` : ""}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </div>
     </div>
   );

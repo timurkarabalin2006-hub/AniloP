@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, setToken } from "./api";
 import { AuthModal } from "./components/AuthModal";
-import { Header } from "./components/Header";
 import { LiveMonitor } from "./components/LiveMonitor";
-import { ShiftDashboard } from "./components/ShiftDashboard";
+import { ShiftRail } from "./components/ShiftRail";
+import { ShiftView } from "./components/ShiftView";
+import { TopBar } from "./components/TopBar";
 import { StopDrawer } from "./components/StopDrawer";
 import type {
   AuthUser,
@@ -19,8 +20,13 @@ export function App() {
     window.location.pathname === "/live" ? "live" : "dashboard"
   );
   const [theme, setTheme] = useState<"dark" | "light">(() => {
-    const saved = localStorage.getItem("anilop_theme");
-    return saved === "light" ? "light" : "dark";
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem("anilop_theme");
+    } catch {
+      /* хранилище недоступно */
+    }
+    return saved === "dark" ? "dark" : "light";
   });
 
   const [config, setConfig] = useState<ConfigResponse | null>(null);
@@ -44,7 +50,11 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
-    localStorage.setItem("anilop_theme", theme);
+    try {
+      localStorage.setItem("anilop_theme", theme);
+    } catch {
+      /* хранилище недоступно */
+    }
   }, [theme]);
 
   useEffect(() => {
@@ -196,12 +206,9 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <Header
+      <TopBar
         route={route}
         onNavigate={navigate}
-        shifts={shifts}
-        selectedShiftKey={selectedShiftKey}
-        onSelectShift={loadShift}
         onImport={handleImport}
         config={config}
         theme={theme}
@@ -212,23 +219,32 @@ export function App() {
       />
 
       {route === "dashboard" ? (
-        <ShiftDashboard
-          report={report}
-          shifts={shifts}
-          summary={summary}
-          loadingSummary={loadingSummary}
-          theme={theme}
-          selectedStopId={selectedStopId}
-          onSelectShift={loadShift}
-          onSelectStop={handleOpenStop}
-          onAsk={(q) =>
-            report
-              ? api.askAi(report.machine_id, report.shift_id, q)
-              : Promise.reject(new Error("Смена не выбрана"))
-          }
-        />
+        <div className="grid min-h-[calc(100vh-49px)] grid-cols-[minmax(0,1fr)] lg:grid-cols-[248px_minmax(0,1fr)]">
+          <aside className="border-b border-[var(--border)] p-3 lg:sticky lg:top-[49px] lg:h-[calc(100vh-49px)] lg:overflow-y-auto lg:border-b-0 lg:border-r">
+            <ShiftRail shifts={shifts} selectedKey={selectedShiftKey} onSelect={loadShift} />
+          </aside>
+          <main className="min-w-0 bg-[var(--sheet)] px-4 py-7 md:px-10">
+            <div className="mx-auto max-w-[1180px]">
+              <ShiftView
+                report={report}
+                summary={summary}
+                loadingSummary={loadingSummary}
+                categories={config?.categories ?? []}
+                llmEnabled={!!config?.llm_enabled}
+                theme={theme}
+                selectedStopId={selectedStopId}
+                onSelectStop={handleOpenStop}
+                onAsk={(q) =>
+                  report
+                    ? api.askAi(report.machine_id, report.shift_id, q)
+                    : Promise.reject(new Error("Смена не выбрана"))
+                }
+              />
+            </div>
+          </main>
+        </div>
       ) : (
-        <LiveMonitor shifts={shifts} canEdit={canEdit} onToast={showToast} />
+        <LiveMonitor shifts={shifts} categories={config?.categories ?? []} theme={theme} onToast={showToast} />
       )}
 
       <StopDrawer
@@ -247,7 +263,7 @@ export function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--text)] px-5 py-2.5 text-xs font-medium text-[var(--bg)] shadow-xl"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-[var(--text)] px-4 py-2.5 text-sm text-[var(--sheet)] shadow-lg"
         >
           {toast}
         </div>
