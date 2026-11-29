@@ -47,6 +47,29 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Скачивание файла с токеном (обычная ссылка не передаёт заголовок Authorization). */
+export async function downloadFile(url: string, filename: string): Promise<void> {
+  const token = getToken();
+  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    let message = res.statusText;
+    try {
+      message = (await res.json()).detail || message;
+    } catch {
+      // не JSON
+    }
+    throw new Error(message);
+  }
+  const blobUrl = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(blobUrl);
+}
+
 export const api = {
   getConfig: () => request<ConfigResponse>("/api/config"),
   getMe: () => request<AuthMeResponse>("/api/auth/me"),

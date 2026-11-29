@@ -3,6 +3,7 @@ import {
   Controller,
   DefaultValuePipe,
   Get,
+  BadRequestException,
   NotFoundException,
   Param,
   ParseIntPipe,
@@ -37,6 +38,13 @@ export class LiveController {
   @ApiOperation({ summary: "Приём пачки событий от эмулятора или станка" })
   async events(@Query("run_id") runId: string, @Body() body: { events: LiveEvt[] }) {
     const events = body?.events ?? [];
+    // публичный приём: отсекаем мусор, чтобы кривое событие не роняло живой монитор
+    if (!runId || runId.length > 128 || !Array.isArray(events) || events.length > 5000) {
+      throw new BadRequestException("Некорректная пачка событий");
+    }
+    const valid = (ev: LiveEvt) =>
+      ev && typeof ev.type === "string" && typeof ev.time === "string" && !Number.isNaN(Date.parse(ev.time));
+    if (!events.every(valid)) throw new BadRequestException("Событие без type или с неверным time");
     await this.db.liveEvent.createMany({
       data: events.map((ev) => ({
         runId,

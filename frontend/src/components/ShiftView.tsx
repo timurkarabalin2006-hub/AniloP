@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { AskResponse, ShiftAiSummary, ShiftReport, StopItem } from "../types";
+import { downloadFile } from "../api";
 import { dayText, hm, nf, p1, reasonColor } from "../utils/format";
 import { AiNotes } from "./AiNotes";
 import { HourlySheet } from "./HourlySheet";
@@ -239,12 +240,20 @@ export function ShiftView(p: Props) {
           </p>
         </div>
         <div className="flex gap-2">
-          <a href={`${base}.pdf`} download className={btn}>
-            PDF
-          </a>
-          <a href={`${base}.xlsx`} download className={btn}>
-            Excel
-          </a>
+          {(["pdf", "xlsx"] as const).map((ext) => (
+            <button
+              key={ext}
+              type="button"
+              className={btn}
+              onClick={() =>
+                downloadFile(`${base}.${ext}`, `${r.machine_id}_${r.shift_id}.${ext}`).catch((e) =>
+                  window.alert(e instanceof Error ? e.message : "Не удалось скачать отчёт"),
+                )
+              }
+            >
+              {ext === "pdf" ? "PDF" : "Excel"}
+            </button>
+          ))}
         </div>
       </header>
 
