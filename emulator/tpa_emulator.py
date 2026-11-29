@@ -20,6 +20,12 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+for _st in (sys.stdout, sys.stderr):
+    try:
+        _st.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -79,7 +85,7 @@ def main() -> None:
     run_id = a.run_id or f"{shift.shift_id}-{uuid.uuid4().hex[:6]}"
     url = f"{a.server}/api/live/events?run_id={run_id}"
     events = build_events(shift)
-    print(f"ТПА {shift.machine_id}, смена {shift.shift_id}: {len(events)} событий, ускорение ×{a.speed:g}, run_id={run_id}")
+    print(f"ТПА {shift.machine_id}, смена {shift.shift_id}: {len(events)} событий, ускорение x{a.speed:g}, run_id={run_id}")
 
     t0 = datetime.fromisoformat(events[0]["time"])
     wall0 = time.monotonic()
