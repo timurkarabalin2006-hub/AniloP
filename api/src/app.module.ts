@@ -6,6 +6,7 @@ import { ImportController } from "./import/import.controller";
 import { ImportService } from "./import/import.service";
 import { LiveController } from "./live/live.controller";
 import { MlClient } from "./ml/ml.client";
+import { MqttBridge } from "./mqtt/mqtt.bridge";
 import { PrismaService } from "./prisma.service";
 import { ReportsController } from "./reports/reports.controller";
 import { ReportService } from "./shifts/report.service";
@@ -15,7 +16,16 @@ import { WebController } from "./web.controller";
 
 @Module({
   controllers: [AuthController, ShiftsController, ReportsController, ImportController, LiveController, WebController],
-  providers: [PrismaService, ShiftRepository, MlClient, ReportService, ImportService, AuthService, MasterGuard],
+  providers: [
+    PrismaService,
+    ShiftRepository,
+    MlClient,
+    ReportService,
+    ImportService,
+    AuthService,
+    MasterGuard,
+    MqttBridge,
+  ],
 })
 export class AppModule implements OnApplicationBootstrap {
   private readonly log = new Logger("Bootstrap");

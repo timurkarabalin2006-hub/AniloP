@@ -17,6 +17,7 @@ import type { LiveState, LiveStop, Prediction } from "../contracts";
 import { buildShift, LiveEvt } from "../domain/live";
 import { compute, minutesByReason } from "../domain/oee";
 import { MlClient } from "../ml/ml.client";
+import { MqttBridge } from "../mqtt/mqtt.bridge";
 import { PrismaService } from "../prisma.service";
 import { ShiftRepository } from "../shifts/shift.repository";
 
@@ -28,6 +29,7 @@ export class LiveController {
     private readonly db: PrismaService,
     private readonly ml: MlClient,
     private readonly shifts: ShiftRepository,
+    private readonly mqtt: MqttBridge,
   ) {}
 
   @Post("events")
@@ -60,6 +62,20 @@ export class LiveController {
     return { run_id: runId };
   }
 
+  @Get("devices")
+  @ApiOperation({ summary: "Станки, подключённые по MQTT (ESP32 или контроллер), и их сеансы" })
+  devices() {
+    return this.mqtt.devices();
+  }
+
+  @Get("device/:machine")
+  @ApiOperation({ summary: "Текущий сеанс подключённого станка: run_id для онлайн-экрана" })
+  device(@Param("machine") machine: string) {
+    const d = this.mqtt.device(machine);
+    if (!d) throw new NotFoundException(`Станок ${machine} ещё не подключался по MQTT`);
+    return d;
+  }
+
   @Get(":runId")
   @ApiOperation({ summary: "Состояние живой смены: новые события и отчёт на текущий момент" })
   async state(
@@ -68,7 +84,9 @@ export class LiveController {
   ): Promise<LiveState> {
     const rows = await this.db.liveEvent.findMany({ where: { runId }, orderBy: { id: "asc" } });
     const events = rows.map((r) => ({ ...(r.payload as object), id: r.id }) as LiveEvt & { id: number });
-    const { shift, now, finished } = buildShift(events);
+    // у подключённого станка время идёт по часам сервера, у эмулятора — по его событиям
+    const isDevice = this.mqtt.devices().some((d) => d.run_id === runId);
+    const { shift, now, finished } = buildShift(events, isDevice ? Date.now() : undefined);
     if (!shift || now === null) return { run_id: runId, ready: false, events: [], last_id: 0 };
     const r = compute(shift);
     const stops: LiveStop[] = [];

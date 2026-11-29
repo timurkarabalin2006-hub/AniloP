@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import type { LiveEvent, ShiftReport, ShiftSummaryItem } from "../types";
+import type { LiveDevice, LiveEvent, ShiftReport, ShiftSummaryItem } from "../types";
 import { hm, nf, p1, reasonColor } from "../utils/format";
 import { ShiftTimeline, TimelineLegend } from "./ShiftTimeline";
 import { Section } from "./ShiftView";
@@ -31,6 +31,8 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
   const [report, setReport] = useState<ShiftReport | null>(null);
   const [subtitle, setSubtitle] = useState("");
   const [bounds, setBounds] = useState<{ start: string; end: string } | undefined>(undefined);
+  /** Подключённый по MQTT станок; null — работает эмулятор */
+  const [device, setDevice] = useState<LiveDevice | null>(null);
 
   const lastIdRef = useRef(0);
   const timerRef = useRef<number | null>(null);
@@ -74,7 +76,8 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
     }
   };
 
-  const handleStart = async () => {
+  /** Сброс экрана перед новым запуском эмулятора или подключением к станку. */
+  const reset = () => {
     if (timerRef.current) window.clearInterval(timerRef.current);
     lastIdRef.current = 0;
     boundsRef.current = null;
@@ -83,6 +86,38 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
     setFinished(false);
     setNowTime("--:--");
     setEventCount(0);
+    setDevice(null);
+  };
+
+  /** Подключиться к станку, который шлёт события по MQTT (плата ESP32 или контроллер). */
+  const handleDevice = async () => {
+    reset();
+    try {
+      const list = await api.getDevices();
+      const d = list.find((x) => x.online) ?? list[0];
+      if (!d) {
+        onToast("Плата ещё не подключалась: включите ESP32 и проверьте Wi-Fi и адрес брокера.");
+        return;
+      }
+      setDevice(d);
+      setRunId(d.run_id);
+      const tick = async () => {
+        await poll(d.run_id);
+        // статус связи платы: офлайн включается по LWT брокера
+        api
+          .getDevice(d.machine_id)
+          .then(setDevice)
+          .catch(() => undefined);
+      };
+      void tick();
+      timerRef.current = window.setInterval(tick, 1500);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Не удалось подключиться к станку");
+    }
+  };
+
+  const handleStart = async () => {
+    reset();
 
     try {
       const res = await api.startLive(selectedShift, speed);
@@ -118,7 +153,15 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
     );
   };
 
-  const status = !runId ? "Станок не запущен" : finished ? "Смена закончилась" : "Идёт смена";
+  const status = device
+    ? device.online
+      ? `Станок ${device.machine_id} на связи`
+      : `Станок ${device.machine_id}: нет связи`
+    : !runId
+      ? "Станок не запущен"
+      : finished
+        ? "Смена закончилась"
+        : "Идёт смена";
 
   return (
     <div className="grid min-h-[calc(100vh-49px)] grid-cols-[minmax(0,1fr)] lg:grid-cols-[248px_minmax(0,1fr)]">
@@ -163,8 +206,27 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
         >
           {runId ? "Запустить заново" : "Запустить станок"}
         </button>
+        <div className="border-t border-[var(--border)] pt-5">
+          <h2 className="font-semibold">Плата ESP32</h2>
+          <p className="mt-1 text-[var(--muted)]">
+            Изображает контроллер станка: кнопка BOOT — пуск и остановка, светодиод — состояние. Если плату отключить,
+            система фиксирует потерю связи.
+          </p>
+          <button
+            type="button"
+            onClick={handleDevice}
+            className="mt-3 w-full rounded-md border border-[var(--border)] px-4 py-2.5 font-medium hover:bg-[var(--surface-2)]"
+          >
+            {device ? "Переподключиться к плате" : "Подключиться к плате"}
+          </button>
+          {device && (
+            <p className={`mt-2 text-xs font-medium ${device.online ? "text-[var(--text)]" : "text-[var(--danger)]"}`}>
+              {device.machine_id} · {device.online ? "на связи" : "нет связи"}
+            </p>
+          )}
+        </div>
         <p className="text-xs text-[var(--faint)]">
-          Реальный станок или плата подключаются к тому же адресу: POST /api/live/events.
+          События станка принимаются по MQTT (tpa/&lt;станок&gt;/events) или POST /api/live/events.
         </p>
       </aside>
 

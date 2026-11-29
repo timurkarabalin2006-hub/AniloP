@@ -39,7 +39,10 @@
 | Формирование PDF | Playwright (Chromium) | `api/src/reports/report.render.ts` |
 | Авторизация | JWT, две роли (RBAC) | `api/src/auth` |
 | Документация API | Swagger / OpenAPI | `/docs` |
-| Развёртывание | Docker, Docker Compose | `api/Dockerfile`, `Dockerfile.ml`, `docker-compose.yml` |
+| Брокер устройств | MQTT (Mosquitto), LWT для потери связи | `mosquitto/`, `docker-compose.yml` |
+| Поток событий | Kafka (KRaft) + Kafka UI, мост MQTT → Kafka на TypeScript | `bridge/`, `api/src/mqtt/mqtt.bridge.ts` |
+| Железо | ESP32-S3: кнопка — пуск/остановка, светодиод — состояние | `firmware/tpa_esp32` |
+| Развёртывание | Docker, Docker Compose | `api/Dockerfile`, `Dockerfile.ml`, `bridge/Dockerfile`, `docker-compose.yml` |
 | Единый стиль кода | Prettier, ruff, EditorConfig | `.prettierrc.json`, `pyproject.toml`, `.editorconfig` |
 | Языковая модель (по ключу) | Claude или OpenAI | `backend/llm.py` |
 
@@ -61,13 +64,17 @@
 
 ```
 Браузер мастера (React) ──► NestJS API (api/, :8000) ──► PostgreSQL
-                              │  расчёт OEE, почасовой лист, остановки, решения мастера,
-                              │  вход JWT, отчёты PDF/Excel, импорт CSV/zip, онлайн-события, Swagger
-                              ▼
-                             ML-сервис (backend/ml_service.py, Python, :8001)
-                                CatBoost + Байес, SHAP, LLM, ИИ-сводка, эмулятор ТПА
-                                эмулятор ──события──► NestJS /api/live/events
+                              ▲  расчёт OEE, почасовой лист, остановки, решения мастера,
+                              │  вход JWT, отчёты PDF/Excel, импорт CSV/zip, Swagger
+                              │
+ESP32 / контроллер ──MQTT──► Mosquitto ──► bridge/ ──► Kafka (tpa.events, ключ = станок) ──┘
+                                                         └──► Kafka UI :8080, другие системы (1С, аналитика)
+
+NestJS ──HTTP──► ML-сервис (backend/ml_service.py, Python, :8001): CatBoost + Байес, SHAP, LLM, сводка, эмулятор
 ```
+
+- **Станки → Kafka.** Плата ESP32 (`firmware/`) или контроллер публикуют события в MQTT. Мост `bridge/` пересылает их в Kafka с ключом «станок»: события одного станка идут строго по порядку, разные станки обрабатываются параллельно, поток хранится неделю. Его читает OEE-API, а 1С:ERP или аналитика могут подключиться своей группой и получить те же события — так подключается весь парк цеха.
+- Без Kafka (разработка): `EVENT_SOURCE=mqtt` — API читает Mosquitto напрямую.
 
 Весь продукт написан на TypeScript (API и интерфейс). На Python остаётся только ИИ: CatBoost и SHAP существуют лишь в Python. Ответы API описаны один раз в `api/src/contracts.ts`, по ним проверяются и NestJS, и React. Если ML-сервис недоступен, экран смены и OEE продолжают работать, причину мастер указывает вручную.
 
@@ -79,7 +86,9 @@ git clone https://github.com/timurkarabalin2006-hub/AniloP
 cd AniloP
 docker compose up --build
 ```
-Интерфейс: http://localhost:8000, онлайн-эмулятор: http://localhost:8000/live, документация API: http://localhost:8000/docs. PostgreSQL доступен на хосте по порту 5433.
+Интерфейс: http://localhost:8000, онлайн-эмулятор и плата: http://localhost:8000/live, документация API: http://localhost:8000/docs, Kafka UI: http://localhost:8080. PostgreSQL доступен на хосте по порту 5433, MQTT — 1883, Kafka — 9092.
+
+**Плата ESP32:** прошивка и подключение — `firmware/README.md`.
 
 ### Без Docker для API и ML (Windows), для разработки
 ```bat

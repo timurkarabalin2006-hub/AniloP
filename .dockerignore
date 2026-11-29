@@ -10,3 +10,5 @@ data/*.db
 data/kdr/uploads
 frontend/node_modules
 frontend/dist
+bridge/node_modules
+bridge/dist

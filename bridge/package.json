@@ -1,0 +1,19 @@
+{
+  "name": "anilop-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Мост MQTT → Kafka: сообщения станков (ESP32, контроллеры) в топик tpa.events",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "kafkajs": "^2.2.4",
+    "mqtt": "^5.16.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  }
+}

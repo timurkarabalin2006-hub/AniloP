@@ -2,6 +2,9 @@
 #   http://localhost:8000        разбор смены
 #   http://localhost:8000/live   онлайн-эмулятор ТПА
 #   http://localhost:8000/docs   Swagger API
+#   http://localhost:8080        Kafka UI: поток событий станков
+#
+# Станки: ESP32 / контроллер ──MQTT──► mosquitto ──► bridge ──► kafka (tpa.events) ──► api ──► postgres
 services:
   # PostgreSQL: данные кейса, решения мастера и их история, кэш модели, события эмулятора
   postgres:
@@ -19,6 +22,67 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # MQTT-брокер: к нему подключаются плата ESP32 и контроллеры станков (IP ноутбука:1883)
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqttdata:/mosquitto/data
+
+  # Kafka (KRaft, без ZooKeeper): журнал событий всех станков, топик tpa.events, ключ = станок
+  kafka:
+    image: apache/kafka:4.3.1
+    ports:
+      - "9092:9092" # для клиентов на ноутбуке: localhost:9092
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: CONTROLLER://localhost:9091,HOST://0.0.0.0:9092,DOCKER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:9092,DOCKER://kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,DOCKER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9091
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_RETENTION_HOURS: 168 # события хранятся неделю: их можно перечитать
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  # Мост MQTT → Kafka (TypeScript): сообщения станков из Mosquitto в топик tpa.events
+  bridge:
+    build: ./bridge
+    depends_on:
+      mosquitto:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+    environment:
+      MQTT_URL: mqtt://mosquitto:1883
+      KAFKA_BROKERS: kafka:9093
+    restart: unless-stopped
+
+  # Веб-просмотр топиков Kafka: http://localhost:8080
+  kafka-ui:
+    image: kafbat/kafka-ui:latest
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: anilop
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9093
 
   # ML-сервис (Python): классификатор причин, SHAP, LLM, сводка, эмулятор
   ml:
@@ -45,6 +109,8 @@ services:
         condition: service_healthy
       ml:
         condition: service_started
+      kafka:
+        condition: service_healthy
     env_file:
       - path: .env
         required: false
@@ -52,6 +118,8 @@ services:
       DATABASE_URL: postgresql://anilop:anilop@postgres:5432/anilop
       ML_URL: http://ml:8001
       API_URL_FOR_EMULATOR: http://api:8000
+      EVENT_SOURCE: kafka # события станков читаются из Kafka; без Kafka — mqtt и MQTT_URL
+      KAFKA_BROKERS: kafka:9093
     volumes:
       - ./data/kdr:/app/data/kdr:ro
     ports:
@@ -59,3 +127,5 @@ services:
 
 volumes:
   pgdata:
+  mqttdata:
+  kafkadata:

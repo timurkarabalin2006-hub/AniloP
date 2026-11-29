@@ -141,3 +141,38 @@ describe("онлайн-режим (эмулятор)", () => {
     expect(r.cycles_produced).toBeLessThan(1440);
   });
 });
+
+describe("подключённый станок (ESP32): время идёт по часам", () => {
+  const base = { machine_id: "TPA-01", shift_id: "ESP" };
+  const events: LiveEvt[] = [
+    {
+      ...base,
+      type: "shift_start",
+      time: "2026-11-29T18:34:00+05:00",
+      product: "Корпус",
+      start: "2026-11-29T18:34:00+05:00",
+      end: "2026-11-30T02:34:00+05:00",
+      planned_seconds: 28800,
+      ideal_cycle_s: 30,
+      active_cavities: 2,
+      target_good: 800,
+      breaks: [],
+    },
+    { ...base, type: "state_start", time: "2026-11-29T18:34:00+05:00", record_id: "R1", state: "RUN" },
+    { ...base, type: "state_end", time: "2026-11-29T18:39:10+05:00", record_id: "R1", state: "RUN" },
+    { ...base, type: "state_start", time: "2026-11-29T18:39:10+05:00", record_id: "D2", state: "STOP" },
+    { ...base, type: "message", time: "2026-11-29T18:39:10+05:00", record_id: "A3", text: "Цикл остановлен с панели" },
+  ];
+
+  test("без часов остановка нулевая и сообщение в неё не попадает", () => {
+    const stop = compute(buildShift(events).shift!).stops[0];
+    expect(stop.minutes).toBe(0);
+  });
+
+  test("с часами остановка длится до «сейчас» и видит сообщение станка", () => {
+    const clock = Date.parse("2026-11-29T18:41:10+05:00");
+    const stop = compute(buildShift(events, clock).shift!).stops[0];
+    expect(stop.minutes).toBe(2);
+    expect(stop.message?.text).toBe("Цикл остановлен с панели");
+  });
+});

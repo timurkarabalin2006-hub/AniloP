@@ -1,0 +1,8 @@
+# Единые окончания строк LF у всей команды (Windows и Linux), как в .editorconfig
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.woff binary
+*.woff2 binary
+*.xlsx binary
+*.pdf binary

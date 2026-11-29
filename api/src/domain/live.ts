@@ -13,7 +13,14 @@ export interface LiveEvt {
   [k: string]: any;
 }
 
-export function buildShift(events: LiveEvt[]): { shift: Shift | null; now: number | null; finished: boolean } {
+/**
+ * @param clock текущее время для подключённого станка (ESP32): пока станок стоит, событий нет,
+ *              но время идёт. Для эмулятора не передаётся — «сейчас» = время последнего события.
+ */
+export function buildShift(
+  events: LiveEvt[],
+  clock?: number,
+): { shift: Shift | null; now: number | null; finished: boolean } {
   let shift: Shift | null = null;
   let now: number | null = null;
   const open = new Map<string, State>();
@@ -88,6 +95,7 @@ export function buildShift(events: LiveEvt[]): { shift: Shift | null; now: numbe
     }
   }
   if (!shift || now === null) return { shift: null, now: null, finished: false };
+  if (clock !== undefined && !finished && clock > now) now = clock;
 
   // незакрытые состояния тянутся до текущего момента
   for (const st of open.values()) st.end = now;

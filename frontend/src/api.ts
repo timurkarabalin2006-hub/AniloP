@@ -3,6 +3,7 @@ import type {
   AuthMeResponse,
   AuthUser,
   ConfigResponse,
+  LiveDevice,
   LiveStateResponse,
   ShiftAiSummary,
   ShiftReport,
@@ -101,4 +102,7 @@ export const api = {
     }),
   pollLive: (runId: string, after: number) =>
     request<LiveStateResponse>(`/api/live/${encodeURIComponent(runId)}?after=${after}`),
+  /** Станки, подключённые по MQTT */
+  getDevices: () => request<LiveDevice[]>("/api/live/devices"),
+  getDevice: (machineId: string) => request<LiveDevice>(`/api/live/device/${encodeURIComponent(machineId)}`),
 };

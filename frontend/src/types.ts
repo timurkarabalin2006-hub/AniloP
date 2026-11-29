@@ -191,6 +191,13 @@ export interface LiveEvent {
   rejected?: number;
 }
 
+/** Станок, подключённый по MQTT (плата ESP32 или контроллер), и его онлайн-сеанс. */
+export interface LiveDevice {
+  run_id: string;
+  machine_id: string;
+  online: boolean;
+}
+
 export interface LiveStateResponse {
   run_id: string;
   ready: boolean;
