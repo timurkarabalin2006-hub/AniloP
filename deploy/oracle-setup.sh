@@ -21,6 +21,17 @@ fi
 DOCKER="docker"
 docker info >/dev/null 2>&1 || DOCKER="sudo docker"
 
+# ---------- 1б. подкачка ----------
+# На небольшой машине (1 OCPU, 6 ГБ) первая сборка образов упирается в память: добавляем 4 ГБ swap.
+if ! swapon --show | grep -q /swapfile; then
+  say "Добавляю файл подкачки 4 ГБ"
+  sudo fallocate -l 4G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=4096
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile >/dev/null
+  sudo swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+fi
+
 # ---------- 2. брандмауэр Ubuntu ----------
 # В образах Oracle Ubuntu входящие порты закрыты правилами iptables, кроме SSH.
 say "Открываю порты 80 и 1883 в iptables"
@@ -73,8 +84,12 @@ else
 fi
 
 # ---------- 4. запуск ----------
-say "Собираю и запускаю (первый раз — 10–15 минут)"
-$DOCKER compose up -d --build
+say "Собираю и запускаю (первый раз — 15–30 минут на 1 OCPU)"
+# образы собираются по одному: так сборке хватает памяти на маленькой машине
+$DOCKER compose build ml
+$DOCKER compose build bridge
+$DOCKER compose build api
+$DOCKER compose up -d
 
 say "Жду готовности API"
 for _ in $(seq 1 90); do

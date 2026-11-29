@@ -92,6 +92,7 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: anilop
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9093
+      JAVA_OPTS: "-Xmx256m" # веб-просмотр Kafka не нужен большой памяти
 
   # ML-сервис (Python): классификатор причин, SHAP, LLM, сводка, эмулятор
   ml:
