@@ -48,12 +48,18 @@ WEB_PORT=80
 MQTT_USER=tpa
 MQTT_PASS=$(rnd)
 
-# Вход в систему: правки — только мастер, руководитель — просмотр
+# Вход: admin — всё, manager — начальник цеха, master — мастер, viewer — просмотр.
+# Регистрация на сайте выдаёт viewer; роль повышает admin в разделе «Пользователи».
 JWT_SECRET=$(rnd)$(rnd)
 AUTH_REQUIRED=true
+REGISTRATION_OPEN=true
+ADMIN_USER=admin
+ADMIN_PASS=$(rnd)
+DEMO_MANAGER_USER=manager
+DEMO_MANAGER_PASS=$(rnd)
 DEMO_MASTER_USER=master
 DEMO_MASTER_PASS=$(rnd)
-DEMO_VIEWER_USER=director
+DEMO_VIEWER_USER=viewer
 DEMO_VIEWER_PASS=$(rnd)
 
 # Языковая модель (необязательно): впишите ключ, без него работает локальная модель
@@ -84,7 +90,7 @@ cat <<EOF
 Онлайн:      http://$IP/live
 Swagger:     http://$IP/docs
 MQTT платы:  $IP:1883, логин и пароль — MQTT_USER / MQTT_PASS в .env
-Вход:        DEMO_MASTER_USER / DEMO_MASTER_PASS в .env
+Вход:        логины и пароли admin / manager / master / viewer — в .env
 Kafka UI:    ssh -L 8080:localhost:8080 ubuntu@$IP  →  http://localhost:8080
 
 Не забудьте в Oracle Cloud открыть порты 80 и 1883 (Security List / Network Security Group) — см. deploy/ORACLE.md.

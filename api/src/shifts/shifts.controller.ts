@@ -1,5 +1,6 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Post, UseGuards } from "@nestjs/common";
-import { MasterGuard } from "../auth/master.guard";
+import { BadRequestException, Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
+import { Public, Roles } from "../auth/access.guard";
+import { EDITORS } from "../auth/roles";
 import { ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Config, Report, ShiftListItem } from "../contracts";
 import { compute } from "../domain/oee";
@@ -23,11 +24,13 @@ export class ShiftsController {
   ) {}
 
   @Get("health")
+  @Public()
   health() {
     return { ok: true };
   }
 
   @Get("config")
+  @Public()
   async config(): Promise<Config> {
     const cfg = await this.ml.config();
     return {
@@ -75,7 +78,7 @@ export class ShiftsController {
   }
 
   @Post("shifts/:machine/:shift/stops/:stop/decision")
-  @UseGuards(MasterGuard)
+  @Roles(...EDITORS)
   @ApiOperation({ summary: "Решение мастера: подтвердить или исправить категорию" })
   @ApiBody({
     schema: {
@@ -100,7 +103,7 @@ export class ShiftsController {
   }
 
   @Delete("shifts/:machine/:shift/stops/:stop/decision")
-  @UseGuards(MasterGuard)
+  @Roles(...EDITORS)
   @ApiOperation({ summary: "Отменить решение мастера (вернуть вариант ИИ)" })
   undo(@Param("machine") m: string, @Param("shift") s: string, @Param("stop") stop: string) {
     return this.reports.undo(key(m, s), stop);
@@ -113,7 +116,7 @@ export class ShiftsController {
   }
 
   @Post("shifts/:machine/:shift/stops/:stop/reclassify")
-  @UseGuards(MasterGuard)
+  @Roles(...EDITORS)
   @ApiOperation({ summary: "Повторно запросить модель (например, после добавления ключа LLM)" })
   reclassify(@Param("machine") m: string, @Param("shift") s: string, @Param("stop") stop: string) {
     return this.reports.reclassify(key(m, s), stop);

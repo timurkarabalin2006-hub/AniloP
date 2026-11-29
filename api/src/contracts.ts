@@ -7,10 +7,19 @@ import type { ShiftReport, Stop } from "./domain/oee";
 export type { HourRow, ShiftReport, SlowSeries, Stop, StopMessage, StopNote } from "./domain/oee";
 
 // ------------------------------------------------------------ вход
+/** Роли: admin — всё, manager — начальник цеха, master — мастер смены, viewer — просмотр. */
+export type Role = "admin" | "manager" | "master" | "viewer";
+
 export interface AuthUser {
+  id: number;
   username: string;
-  role: "master" | "viewer";
+  role: Role;
   title: string;
+}
+
+/** Пользователь в разделе администратора. */
+export interface UserItem extends AuthUser {
+  created_at: string;
 }
 
 export interface LoginResponse {
@@ -22,6 +31,8 @@ export interface LoginResponse {
 export interface AuthMe {
   authenticated: boolean;
   auth_required: boolean;
+  /** можно ли зарегистрироваться самому (получите роль viewer) */
+  registration_open: boolean;
   user: AuthUser | null;
 }
 

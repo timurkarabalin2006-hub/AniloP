@@ -1,15 +1,30 @@
 /**
- * JWT-авторизация с двумя ролями:
- *   master — мастер смены, может подтверждать и исправлять причины, загружать данные, запускать эмулятор;
- *   viewer — руководитель, только просмотр.
+ * Вход и регистрация (JWT) с четырьмя ролями: admin, manager, master, viewer (см. roles.ts).
  *
- * Учётные записи читаются из переменных окружения (DEMO_MASTER_*, DEMO_VIEWER_*), паролей в коде нет.
- * По умолчанию вход не обязателен (AUTH_REQUIRED=false): правки доступны всем, как в демо.
+ * Пользователи хранятся в PostgreSQL, пароли — хешем scrypt. Новый пользователь получает роль viewer,
+ * роль повышает только администратор. Роль проверяется по базе на каждом запросе, поэтому изменение
+ * роли действует сразу, без повторного входа.
+ *
+ * Учётки из .env создаются при старте (ADMIN_*, DEMO_MANAGER_*, DEMO_MASTER_*, DEMO_VIEWER_*).
+ * Если администратора нет и ADMIN_* не заданы, создаётся admin со случайным паролем — он печатается в лог.
  */
-import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
-import { randomBytes, timingSafeEqual } from "crypto";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnApplicationBootstrap,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
 import type { AuthUser } from "../contracts";
+import { PrismaService } from "../prisma.service";
+import { hashPassword, isRole, Role, ROLE_TITLES, validateRegistration, verifyPassword } from "./roles";
 
 /** Срок жизни токена. */
 const TOKEN_TTL = "24h";
@@ -17,72 +32,169 @@ const TOKEN_TTL = "24h";
 /** Секрет на время работы процесса, если JWT_SECRET не задан (токены не переживут перезапуск). */
 const RUNTIME_SECRET = randomBytes(32).toString("base64url");
 
-interface Account extends AuthUser {
-  password: string;
-}
+/** Не больше LOGIN_LIMIT попыток входа с одного адреса за минуту. */
+const LOGIN_LIMIT = 10;
+
+type UserRow = { id: number; username: string; role: string; title: string; createdAt: Date };
+
+const toAuthUser = (u: UserRow): AuthUser => ({
+  id: u.id,
+  username: u.username,
+  role: isRole(u.role) ? u.role : "viewer",
+  title: u.title,
+});
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnApplicationBootstrap {
+  private readonly log = new Logger(AuthService.name);
+  private readonly attempts = new Map<string, number[]>();
+
+  constructor(private readonly db: PrismaService) {}
+
   private get secret(): string {
     return process.env.JWT_SECRET || RUNTIME_SECRET;
   }
 
-  /** Обязателен ли вход для правок. */
+  /** AUTH_REQUIRED=true: без входа нельзя ничего, кроме публичных маршрутов. */
   get required(): boolean {
     return ["1", "true", "yes"].includes((process.env.AUTH_REQUIRED ?? "false").toLowerCase());
   }
 
-  /** Демо-учётки из окружения. */
-  private accounts(): Map<string, Account> {
-    const out = new Map<string, Account>();
-    const add = (user: string | undefined, password: string | undefined, role: AuthUser["role"], title: string) => {
-      const username = (user ?? "").trim();
-      if (username && password) out.set(username, { username, password, role, title });
-    };
-    add(process.env.DEMO_MASTER_USER, process.env.DEMO_MASTER_PASS, "master", "Мастер смены");
-    add(process.env.DEMO_VIEWER_USER, process.env.DEMO_VIEWER_PASS, "viewer", "Руководитель");
-    return out;
+  /** Открыта ли самостоятельная регистрация (REGISTRATION_OPEN, по умолчанию да). */
+  get registrationOpen(): boolean {
+    return !["0", "false", "no"].includes((process.env.REGISTRATION_OPEN ?? "true").toLowerCase());
   }
 
-  /** Проверка логина и пароля; сравнение пароля — за постоянное время. */
-  authenticate(username: string, password: string): AuthUser | null {
-    const acc = this.accounts().get((username ?? "").trim());
-    if (!acc) return null;
-    const a = Buffer.from(acc.password);
-    const b = Buffer.from(password ?? "");
-    if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-    return { username: acc.username, role: acc.role, title: acc.title };
+  // ------------------------------------------------------------ учётки из .env
+  async onApplicationBootstrap() {
+    const seeds: [string | undefined, string | undefined, Role][] = [
+      [process.env.ADMIN_USER, process.env.ADMIN_PASS, "admin"],
+      [process.env.DEMO_MANAGER_USER, process.env.DEMO_MANAGER_PASS, "manager"],
+      [process.env.DEMO_MASTER_USER, process.env.DEMO_MASTER_PASS, "master"],
+      [process.env.DEMO_VIEWER_USER, process.env.DEMO_VIEWER_PASS, "viewer"],
+    ];
+    for (const [user, pass, role] of seeds) {
+      const username = (user ?? "").trim();
+      if (!username || !pass) continue;
+      // .env — источник правды для этих учёток: пароль и роль обновляются при каждом старте
+      const data = { passwordHash: await hashPassword(pass), role, title: ROLE_TITLES[role] };
+      await this.db.user.upsert({ where: { username }, create: { username, ...data }, update: data });
+    }
+    if ((await this.db.user.count({ where: { role: "admin" } })) === 0) {
+      const password = randomBytes(9).toString("base64url");
+      await this.db.user.upsert({
+        where: { username: "admin" },
+        create: {
+          username: "admin",
+          passwordHash: await hashPassword(password),
+          role: "admin",
+          title: ROLE_TITLES.admin,
+        },
+        update: { passwordHash: await hashPassword(password), role: "admin" },
+      });
+      this.log.warn(`Создан администратор: логин admin, пароль ${password} (задайте ADMIN_USER/ADMIN_PASS в .env)`);
+    }
+  }
+
+  // ------------------------------------------------------------ вход и регистрация
+  /** Ограничение частоты входа: защита от подбора пароля. */
+  private throttle(ip: string) {
+    const now = Date.now();
+    const recent = (this.attempts.get(ip) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= LOGIN_LIMIT) {
+      throw new HttpException("Слишком много попыток входа, подождите минуту", HttpStatus.TOO_MANY_REQUESTS);
+    }
+    recent.push(now);
+    this.attempts.set(ip, recent);
+  }
+
+  async login(username: string, password: string, ip: string): Promise<AuthUser> {
+    this.throttle(ip);
+    const u = await this.db.user.findUnique({ where: { username: (username ?? "").trim() } });
+    // одинаковый ответ для «нет пользователя» и «неверный пароль»
+    if (!u || !(await verifyPassword(password ?? "", u.passwordHash))) {
+      throw new UnauthorizedException("Неверный логин или пароль");
+    }
+    return toAuthUser(u);
+  }
+
+  async register(username: string, password: string, title: string, ip: string): Promise<AuthUser> {
+    if (!this.registrationOpen) throw new ForbiddenException("Регистрация закрыта: обратитесь к администратору");
+    this.throttle(ip);
+    const name = (username ?? "").trim();
+    const error = validateRegistration(name, password ?? "", title ?? "");
+    if (error) throw new BadRequestException(error);
+    if (await this.db.user.findUnique({ where: { username: name } }))
+      throw new ConflictException("Такой логин уже занят");
+    const u = await this.db.user.create({
+      data: { username: name, passwordHash: await hashPassword(password), role: "viewer", title: title.trim() },
+    });
+    this.log.log(`Зарегистрирован пользователь ${name} (просмотр)`);
+    return toAuthUser(u);
   }
 
   createToken(user: AuthUser): string {
-    return jwt.sign({ sub: user.username, role: user.role, title: user.title }, this.secret, {
+    return jwt.sign({ sub: String(user.id), username: user.username }, this.secret, {
       algorithm: "HS256",
       expiresIn: TOKEN_TTL,
     });
   }
 
-  decodeToken(token: string): AuthUser {
+  /** Пользователь из заголовка Authorization: Bearer …; роль — из базы. Без заголовка — null. */
+  async userFromHeader(header: string | undefined): Promise<AuthUser | null> {
+    if (!header) return null;
+    if (!header.toLowerCase().startsWith("bearer ")) throw new UnauthorizedException("Ожидается Bearer-токен");
+    let id: number;
     try {
-      const data = jwt.verify(token, this.secret, { algorithms: ["HS256"] }) as jwt.JwtPayload;
-      return { username: String(data.sub), role: data.role, title: String(data.title ?? "") };
+      const data = jwt.verify(header.slice(7).trim(), this.secret, { algorithms: ["HS256"] }) as jwt.JwtPayload;
+      id = Number(data.sub);
     } catch {
       throw new UnauthorizedException("Недействительный или истёкший токен");
     }
+    const u = Number.isInteger(id) ? await this.db.user.findUnique({ where: { id } }) : null;
+    if (!u) throw new UnauthorizedException("Пользователь удалён — войдите заново");
+    return toAuthUser(u);
   }
 
-  /** Пользователь из заголовка Authorization: Bearer …; без заголовка — null. */
-  userFromHeader(header: string | undefined): AuthUser | null {
-    if (!header) return null;
-    if (!header.toLowerCase().startsWith("bearer ")) throw new UnauthorizedException("Ожидается Bearer-токен");
-    return this.decodeToken(header.slice(7).trim());
+  // ------------------------------------------------------------ пользователи (для администратора)
+  async list() {
+    const rows = await this.db.user.findMany({ orderBy: { createdAt: "asc" } });
+    return rows.map((u) => ({ ...toAuthUser(u), created_at: u.createdAt.toISOString() }));
   }
 
-  /** Право на правку: мастер; без входа — только если вход не обязателен. */
-  assertMaster(user: AuthUser | null): void {
-    if (user === null) {
-      if (this.required) throw new UnauthorizedException("Требуется авторизация");
-      return;
+  /** Смена роли или имени. Себя понизить нельзя, последнего администратора — тоже. */
+  async update(actor: AuthUser, id: number, patch: { role?: string; title?: string }) {
+    const u = await this.db.user.findUnique({ where: { id } });
+    if (!u) throw new NotFoundException("Пользователь не найден");
+    const data: { role?: Role; title?: string } = {};
+    if (patch.role !== undefined) {
+      if (!isRole(patch.role)) throw new BadRequestException("Роль: admin, manager, master или viewer");
+      if (u.role === "admin" && patch.role !== "admin") {
+        if (u.id === actor.id) throw new BadRequestException("Нельзя снять роль администратора с себя");
+        if ((await this.db.user.count({ where: { role: "admin" } })) <= 1) {
+          throw new BadRequestException("Нельзя понизить последнего администратора");
+        }
+      }
+      data.role = patch.role;
     }
-    if (user.role !== "master") throw new ForbiddenException("Действие доступно только мастеру");
+    if (patch.title !== undefined) {
+      const t = patch.title.trim();
+      if (!t || t.length > 80) throw new BadRequestException("Имя: от 1 до 80 символов");
+      data.title = t;
+    }
+    const saved = await this.db.user.update({ where: { id }, data });
+    this.log.log(`${actor.username}: пользователь ${saved.username} → ${saved.role}`);
+    return { ...toAuthUser(saved), created_at: saved.createdAt.toISOString() };
+  }
+
+  async remove(actor: AuthUser, id: number) {
+    const u = await this.db.user.findUnique({ where: { id } });
+    if (!u) throw new NotFoundException("Пользователь не найден");
+    if (u.id === actor.id) throw new BadRequestException("Нельзя удалить себя");
+    if (u.role === "admin" && (await this.db.user.count({ where: { role: "admin" } })) <= 1) {
+      throw new BadRequestException("Нельзя удалить последнего администратора");
+    }
+    await this.db.user.delete({ where: { id } });
+    return { ok: true };
   }
 }

@@ -152,3 +152,14 @@ model LiveEvent {
 
   @@index([runId, id])
 }
+
+// Пользователи и роли: admin — всё, manager — начальник цеха, master — мастер смены, viewer — просмотр.
+// Регистрация выдаёт viewer, роль повышает только admin.
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String // scrypt$<соль>$<хеш>, пароль в открытом виде не хранится
+  role         String   @default("viewer")
+  title        String // ФИО или должность для интерфейса
+  createdAt    DateTime @default(now())
+}

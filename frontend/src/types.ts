@@ -1,12 +1,21 @@
-export interface AuthUser {
-  username: string;
-  role: "master" | "viewer" | string;
-  title: string;
-}
+/** Роли и пользователи — типы из контракта API. */
+export type { AuthUser, Role, UserItem } from "../../api/src/contracts";
+import type { AuthUser, Role } from "../../api/src/contracts";
+
+export const ROLE_LABELS: Record<Role, string> = {
+  admin: "Администратор",
+  manager: "Начальник цеха",
+  master: "Мастер смены",
+  viewer: "Просмотр",
+};
+
+/** Кто может подтверждать и исправлять причины остановок, запускать эмулятор. */
+export const canEditRole = (role: Role | undefined) => role === "admin" || role === "manager" || role === "master";
 
 export interface AuthMeResponse {
   authenticated: boolean;
   auth_required: boolean;
+  registration_open: boolean;
   user: AuthUser | null;
 }
 

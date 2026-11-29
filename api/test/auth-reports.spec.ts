@@ -1,8 +1,7 @@
 // Вход с ролями, почасовой сменный лист и отчёты смены. Запуск: npm test
-import { ForbiddenException, UnauthorizedException } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import { join } from "path";
-import { AuthService } from "../src/auth/auth.service";
+import { access, EDITORS, hashPassword, Role, ROLES, validateRegistration, verifyPassword } from "../src/auth/roles";
 import type { Report } from "../src/contracts";
 import { loadAll } from "../src/domain/csv";
 import { compute, minutesByReason } from "../src/domain/oee";
@@ -10,47 +9,52 @@ import { renderHtml, renderXlsx } from "../src/reports/report.render";
 
 const S01 = loadAll(join(__dirname, "..", "..", "data", "kdr")).get("TPA-01/S01")!;
 
-describe("вход: роли master и viewer", () => {
-  const env = { ...process.env };
-  const auth = new AuthService();
+describe("роли и доступ", () => {
+  const EDIT: Role[] = [...EDITORS]; // решение по причине, эмулятор
+  const ADMIN: Role[] = ["admin"]; // пользователи, загрузка данных
 
-  beforeEach(() => {
-    Object.assign(process.env, {
-      JWT_SECRET: "test-secret-key-for-unit-tests-32b",
-      DEMO_MASTER_USER: "master_test",
-      DEMO_MASTER_PASS: "m-pass",
-      DEMO_VIEWER_USER: "viewer_test",
-      DEMO_VIEWER_PASS: "v-pass",
-      AUTH_REQUIRED: "true",
-    });
-  });
-  afterEach(() => {
-    process.env = { ...env };
+  test("чтение: любой вошедший; без входа — только если вход не обязателен", () => {
+    for (const r of ROLES) expect(access(r, undefined, true)).toBe("ok");
+    expect(access(null, undefined, false)).toBe("ok");
+    expect(access(null, undefined, true)).toBe("login");
   });
 
-  test("неверный пароль не пускает", () => {
-    expect(auth.authenticate("master_test", "wrong")).toBeNull();
-    expect(auth.authenticate("nobody", "m-pass")).toBeNull();
+  test("правка причины: admin, manager, master — да; viewer — нет", () => {
+    expect(access("admin", EDIT, true)).toBe("ok");
+    expect(access("manager", EDIT, true)).toBe("ok");
+    expect(access("master", EDIT, true)).toBe("ok");
+    expect(access("viewer", EDIT, true)).toBe("forbidden");
   });
 
-  test("мастер может править, руководитель — нет", () => {
-    const master = auth.decodeToken(auth.createToken(auth.authenticate("master_test", "m-pass")!));
-    const viewer = auth.decodeToken(auth.createToken(auth.authenticate("viewer_test", "v-pass")!));
-    expect(master.role).toBe("master");
-    expect(() => auth.assertMaster(master)).not.toThrow();
-    expect(() => auth.assertMaster(viewer)).toThrow(ForbiddenException);
+  test("пользователи и загрузка данных — только admin, даже в демо-режиме без входа", () => {
+    expect(access("admin", ADMIN, true)).toBe("ok");
+    for (const r of ["manager", "master", "viewer"] as Role[]) expect(access(r, ADMIN, false)).toBe("forbidden");
+    expect(access(null, ADMIN, false)).toBe("login");
   });
 
-  test("без входа при AUTH_REQUIRED=true — 401, при false — можно", () => {
-    expect(() => auth.assertMaster(null)).toThrow(UnauthorizedException);
-    process.env.AUTH_REQUIRED = "false";
-    expect(() => auth.assertMaster(null)).not.toThrow();
+  test("демо-режим без входа: править причины можно", () => {
+    expect(access(null, EDIT, false)).toBe("ok");
+    expect(access(null, EDIT, true)).toBe("login");
+  });
+});
+
+describe("пароли и регистрация", () => {
+  test("пароль хранится хешем со случайной солью и проверяется", async () => {
+    const a = await hashPassword("s3cret-pass");
+    const b = await hashPassword("s3cret-pass");
+    expect(a).not.toContain("s3cret-pass");
+    expect(a).not.toBe(b); // разная соль
+    expect(await verifyPassword("s3cret-pass", a)).toBe(true);
+    expect(await verifyPassword("wrong-pass", a)).toBe(false);
+    expect(await verifyPassword("s3cret-pass", "мусор")).toBe(false);
   });
 
-  test("подделанный токен отклоняется", () => {
-    const token = auth.createToken({ username: "x", role: "master", title: "" });
-    expect(() => auth.userFromHeader(`Bearer ${token}x`)).toThrow(UnauthorizedException);
-    expect(() => auth.userFromHeader("Basic abc")).toThrow(UnauthorizedException);
+  test("проверка данных регистрации", () => {
+    expect(validateRegistration("ivanov", "password1", "Иванов И.")).toBeNull();
+    expect(validateRegistration("ab", "password1", "Иванов")).toMatch(/Логин/);
+    expect(validateRegistration("иванов", "password1", "Иванов")).toMatch(/Логин/);
+    expect(validateRegistration("ivanov", "short", "Иванов")).toMatch(/Пароль/);
+    expect(validateRegistration("ivanov", "password1", "  ")).toMatch(/имя/);
   });
 });
 

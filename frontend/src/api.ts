@@ -5,6 +5,8 @@ import type {
   ConfigResponse,
   LiveDevice,
   LiveStateResponse,
+  Role,
+  UserItem,
   ShiftAiSummary,
   ShiftReport,
   ShiftSummaryItem,
@@ -53,6 +55,16 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
+  register: (username: string, password: string, title: string) =>
+    request<{ access_token: string; token_type: string; user: AuthUser }>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ username, password, title }),
+    }),
+  /** Пользователи и роли — только администратор */
+  listUsers: () => request<UserItem[]>("/api/users"),
+  updateUser: (id: number, patch: { role?: Role; title?: string }) =>
+    request<UserItem>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteUser: (id: number) => request<{ ok: boolean }>(`/api/users/${id}`, { method: "DELETE" }),
   getShifts: () => request<ShiftSummaryItem[]>("/api/shifts"),
   getShift: (machineId: string, shiftId: string) =>
     request<ShiftReport>(`/api/shifts/${encodeURIComponent(machineId)}/${encodeURIComponent(shiftId)}`),

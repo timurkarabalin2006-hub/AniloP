@@ -1,5 +1,6 @@
 import { Controller, Get, Res } from "@nestjs/common";
 import { ApiExcludeController } from "@nestjs/swagger";
+import { Public } from "./auth/access.guard";
 import type { Response } from "express";
 import { existsSync } from "fs";
 import { join } from "path";
@@ -15,6 +16,7 @@ npm run build</pre><p>и обновите страницу. API работает
 
 /** Страницы мастера (одностраничное React-приложение): разбор смены и онлайн-эмулятор. */
 @ApiExcludeController()
+@Public()
 @Controller()
 export class WebController {
   private spa(res: Response) {
@@ -30,6 +32,11 @@ export class WebController {
 
   @Get("live")
   live(@Res() res: Response) {
+    this.spa(res);
+  }
+
+  @Get("users")
+  users(@Res() res: Response) {
     this.spa(res);
   }
 }

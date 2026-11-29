@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, setToken } from "./api";
 import { AuthModal } from "./components/AuthModal";
+import type { Route } from "./components/TopBar";
+import { UsersPage } from "./components/UsersPage";
 import { LiveMonitor } from "./components/LiveMonitor";
 import { ShiftRail } from "./components/ShiftRail";
 import { ShiftView } from "./components/ShiftView";
 import { TopBar } from "./components/TopBar";
 import { StopDrawer } from "./components/StopDrawer";
+import { canEditRole, ROLE_LABELS } from "./types";
 import type { AuthUser, ConfigResponse, ShiftAiSummary, ShiftReport, ShiftSummaryItem, StopDecision } from "./types";
 
+/** Раздел по адресу страницы: / — разбор смены, /live — онлайн, /users — пользователи. */
+const routeFromPath = (path: string): Route => (path === "/live" ? "live" : path === "/users" ? "users" : "dashboard");
+
 export function App() {
-  const [route, setRoute] = useState<"dashboard" | "live">(() =>
-    window.location.pathname === "/live" ? "live" : "dashboard",
-  );
+  const [route, setRoute] = useState<Route>(() => routeFromPath(window.location.pathname));
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     let saved: string | null = null;
     try {
@@ -25,6 +29,9 @@ export function App() {
   const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  /** AUTH_REQUIRED на сервере: без входа данные не показываются */
+  const [authRequired, setAuthRequired] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState(true);
 
   const [shifts, setShifts] = useState<ShiftSummaryItem[]>([]);
   const [selectedShiftKey, setSelectedShiftKey] = useState("");
@@ -52,15 +59,15 @@ export function App() {
 
   useEffect(() => {
     const onPop = () => {
-      setRoute(window.location.pathname === "/live" ? "live" : "dashboard");
+      setRoute(routeFromPath(window.location.pathname));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const navigate = (next: "dashboard" | "live") => {
+  const navigate = (next: Route) => {
     setRoute(next);
-    const targetPath = next === "live" ? "/live" : "/";
+    const targetPath = next === "live" ? "/live" : next === "users" ? "/users" : "/";
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, "", targetPath);
     }
@@ -83,9 +90,17 @@ export function App() {
   }, []);
 
   const refreshAll = useCallback(async () => {
-    const [cfg, me, list] = await Promise.all([api.getConfig(), api.getMe(), api.getShifts()]);
+    const [cfg, me] = await Promise.all([api.getConfig(), api.getMe()]);
     setConfig(cfg);
     setUser(me.user);
+    setAuthRequired(me.auth_required);
+    setRegistrationOpen(me.registration_open);
+    if (me.auth_required && !me.user) {
+      // вход обязателен: сначала войти, данные — после
+      setAuthOpen(true);
+      return;
+    }
+    const list = await api.getShifts();
     setShifts(list);
 
     const hashKey = decodeURIComponent(window.location.hash.slice(1));
@@ -173,16 +188,32 @@ export function App() {
     const res = await api.login(username, password);
     setToken(res.access_token);
     setUser(res.user);
-    showToast(`Вы вошли как ${res.user.title}`);
+    showToast(`Вы вошли: ${res.user.title}, ${ROLE_LABELS[res.user.role].toLowerCase()}`);
+    if (authRequired) await refreshAll();
+  };
+
+  const handleRegister = async (username: string, password: string, title: string) => {
+    const res = await api.register(username, password, title);
+    setToken(res.access_token);
+    setUser(res.user);
+    showToast("Вы зарегистрированы: доступен просмотр. Права мастера выдаёт администратор.");
+    if (authRequired) await refreshAll();
   };
 
   const handleLogout = () => {
     setToken(null);
     setUser(null);
     showToast("Вы вышли из системы");
+    if (route === "users") navigate("dashboard");
+    if (authRequired) {
+      setShifts([]);
+      setReport(null);
+      setAuthOpen(true);
+    }
   };
 
-  const canEdit = !user || user.role === "master";
+  // править причины: мастер, начальник цеха, администратор; без входа — только в демо-режиме
+  const canEdit = user ? canEditRole(user.role) : !authRequired;
   const selectedStop = report?.stops.find((s) => s.record_id === selectedStopId) ?? null;
 
   return (
@@ -197,9 +228,12 @@ export function App() {
         user={user}
         onOpenAuth={() => setAuthOpen(true)}
         onLogout={handleLogout}
+        authRequired={authRequired}
       />
 
-      {route === "dashboard" ? (
+      {route === "users" && user?.role === "admin" ? (
+        <UsersPage me={user} onToast={showToast} />
+      ) : route === "dashboard" || route === "users" ? (
         <div className="grid min-h-[calc(100vh-49px)] grid-cols-[minmax(0,1fr)] lg:grid-cols-[248px_minmax(0,1fr)]">
           <aside className="border-b border-[var(--border)] p-3 lg:sticky lg:top-[49px] lg:h-[calc(100vh-49px)] lg:overflow-y-auto lg:border-b-0 lg:border-r">
             <ShiftRail shifts={shifts} selectedKey={selectedShiftKey} onSelect={loadShift} />
@@ -239,7 +273,14 @@ export function App() {
         onReclassify={handleReclassify}
       />
 
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onLogin={handleLogin} />
+      <AuthModal
+        open={authOpen}
+        required={authRequired && !user}
+        registrationOpen={registrationOpen}
+        onClose={() => setAuthOpen(false)}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+      />
 
       {toast && (
         <div

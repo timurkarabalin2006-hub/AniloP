@@ -1,7 +1,8 @@
 import { Logger, Module, OnApplicationBootstrap } from "@nestjs/common";
-import { AuthController } from "./auth/auth.controller";
+import { APP_GUARD } from "@nestjs/core";
+import { AccessGuard } from "./auth/access.guard";
+import { AuthController, UsersController } from "./auth/auth.controller";
 import { AuthService } from "./auth/auth.service";
-import { MasterGuard } from "./auth/master.guard";
 import { ImportController } from "./import/import.controller";
 import { ImportService } from "./import/import.service";
 import { LiveController } from "./live/live.controller";
@@ -15,7 +16,15 @@ import { ShiftsController } from "./shifts/shifts.controller";
 import { WebController } from "./web.controller";
 
 @Module({
-  controllers: [AuthController, ShiftsController, ReportsController, ImportController, LiveController, WebController],
+  controllers: [
+    AuthController,
+    UsersController,
+    ShiftsController,
+    ReportsController,
+    ImportController,
+    LiveController,
+    WebController,
+  ],
   providers: [
     PrismaService,
     ShiftRepository,
@@ -23,7 +32,7 @@ import { WebController } from "./web.controller";
     ReportService,
     ImportService,
     AuthService,
-    MasterGuard,
+    { provide: APP_GUARD, useClass: AccessGuard },
     MqttBridge,
   ],
 })

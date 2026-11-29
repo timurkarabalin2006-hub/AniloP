@@ -8,9 +8,9 @@ import {
   ParseIntPipe,
   Post,
   Query,
-  UseGuards,
 } from "@nestjs/common";
-import { MasterGuard } from "../auth/master.guard";
+import { Public, Roles } from "../auth/access.guard";
+import { EDITORS } from "../auth/roles";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { randomBytes } from "crypto";
 import type { LiveState, LiveStop, Prediction } from "../contracts";
@@ -33,6 +33,7 @@ export class LiveController {
   ) {}
 
   @Post("events")
+  @Public()
   @ApiOperation({ summary: "Приём пачки событий от эмулятора или станка" })
   async events(@Query("run_id") runId: string, @Body() body: { events: LiveEvt[] }) {
     const events = body?.events ?? [];
@@ -50,7 +51,7 @@ export class LiveController {
   }
 
   @Post("start")
-  @UseGuards(MasterGuard)
+  @Roles(...EDITORS)
   @ApiOperation({ summary: "Запустить эмулятор ТПА: воспроизведение смены в ускоренном времени" })
   async start(@Body() body: { shift?: string; speed?: number }) {
     const shift = body?.shift ?? "S01";
