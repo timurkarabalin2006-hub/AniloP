@@ -96,7 +96,12 @@ export class MqttBridge implements OnModuleInit, OnApplicationShutdown {
   /** MQTT напрямую (без Kafka). */
   private startMqtt() {
     const url = process.env.MQTT_URL ?? "mqtt://127.0.0.1:1883";
-    this.client = connect(url, { reconnectPeriod: 3000, connectTimeout: 5000 });
+    this.client = connect(url, {
+      reconnectPeriod: 3000,
+      connectTimeout: 5000,
+      username: process.env.MQTT_USER || undefined,
+      password: process.env.MQTT_PASS || undefined,
+    });
     this.client.on("connect", () => {
       this.log.log(`MQTT: подключено к ${url}`);
       this.client!.subscribe(["tpa/+/status", "tpa/+/events"], { qos: 1 });

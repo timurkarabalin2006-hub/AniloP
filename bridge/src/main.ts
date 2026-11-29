@@ -59,7 +59,13 @@ async function main() {
   const producer = await kafkaProducer();
   const stats = { in: 0, out: 0, err: 0 };
 
-  const mqtt = connect(MQTT_URL, { clientId: "tpa-kafka-bridge", reconnectPeriod: 2000 });
+  const mqtt = connect(MQTT_URL, {
+    clientId: "tpa-kafka-bridge",
+    reconnectPeriod: 2000,
+    // логин брокера (на сервере в интернете вход только по паролю)
+    username: process.env.MQTT_USER || undefined,
+    password: process.env.MQTT_PASS || undefined,
+  });
   mqtt.on("connect", () => {
     mqtt.subscribe(["tpa/+/status", "tpa/+/events"], { qos: 1 });
     log(`MQTT: ${MQTT_URL}, подписка tpa/+/{status,events}`);

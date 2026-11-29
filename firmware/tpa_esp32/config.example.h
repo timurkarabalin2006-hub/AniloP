@@ -9,6 +9,9 @@
 // MQTT-брокер Mosquitto: IP ноутбука, где запущен docker compose (ipconfig → IPv4)
 #define MQTT_HOST "192.168.0.2"
 #define MQTT_PORT 1883
+// Логин брокера: как MQTT_USER / MQTT_PASS в .env сервера. Пусто — брокер без пароля (локальная сеть).
+#define MQTT_USER ""
+#define MQTT_PASS ""
 
 // Какой станок изображает плата (должен быть в данных: TPA-01 или TPA-02)
 #define MACHINE_ID "TPA-01"

@@ -26,6 +26,11 @@
 
 #include "config.h"
 
+#ifndef MQTT_USER  // старый config.h без логина брокера
+#define MQTT_USER ""
+#define MQTT_PASS ""
+#endif
+
 // ------------------------------------------------------------------ пины
 const int BUTTON_PIN = 0;  // кнопка BOOT на плате, активный уровень — LOW
 #ifndef RGB_BUILTIN
@@ -120,7 +125,10 @@ void connectMqtt() {
     String clientId = String("esp32-") + MACHINE_ID + "-" + String((uint32_t)ESP.getEfuseMac(), HEX);
     Serial.printf("MQTT: подключаюсь к %s:%d\n", MQTT_HOST, MQTT_PORT);
     // последняя воля: если плата пропадёт, брокер сам опубликует offline
-    if (mqtt.connect(clientId.c_str(), nullptr, nullptr, TOPIC_STATUS.c_str(), 1, true, "offline")) {
+    // логин брокера, если задан (на сервере в интернете брокер пускает только по паролю)
+    const char* user = strlen(MQTT_USER) ? MQTT_USER : nullptr;
+    const char* pass = strlen(MQTT_PASS) ? MQTT_PASS : nullptr;
+    if (mqtt.connect(clientId.c_str(), user, pass, TOPIC_STATUS.c_str(), 1, true, "offline")) {
       // первым — норма цикла и гнёзда: по ним сервер считает производительность
       publishEvent(String("{\"type\":\"hello\",\"ideal_cycle_s\":") + CYCLE_S + ",\"cavities\":" + CAVITIES + "}");
       mqtt.publish(TOPIC_STATUS.c_str(), "online", true);
@@ -129,6 +137,7 @@ void connectMqtt() {
       cycleStartedMs = millis();
       showState();
     } else {
+      // 4 / 5 — неверный логин или пароль брокера, -2 — брокер недоступен (адрес, брандмауэр)
       Serial.printf("MQTT: ошибка %d, повтор через 2 с\n", mqtt.state());
       for (int i = 0; i < 40; i++) {  // 2 с мигаем жёлтым
         blinkPhase() ? led(50, 30, 0) : led(0, 0, 0);

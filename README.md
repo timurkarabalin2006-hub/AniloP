@@ -90,6 +90,8 @@ docker compose up --build
 
 **Плата ESP32:** прошивка и подключение — `firmware/README.md`.
 
+**Сервер в интернете (Oracle Cloud):** `bash deploy/oracle-setup.sh` — инструкция в `deploy/ORACLE.md`. Наружу открыты только сайт и MQTT (с паролем), база, ML и Kafka — только внутри сервера.
+
 ### Без Docker для API и ML (Windows), для разработки
 ```bat
 :: 1. база данных
