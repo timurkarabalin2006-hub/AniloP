@@ -48,6 +48,32 @@ describe("S01 — контрольные значения кейса", () => {
   });
 });
 
+describe("замедления: серии медленных циклов", () => {
+  test("S01: 4 серии по 60 циклов 40 с при норме 30 с", () => {
+    const series = compute(S01).slow_series;
+    expect(series).toHaveLength(4);
+    expect(series[0]).toMatchObject({
+      cycles: 60,
+      cycle_s: 40,
+      ideal_cycle_s: 30,
+      speed_pct: 75,
+      lost_min: 10,
+      lost_units: 40,
+    });
+    expect(series[0].start.slice(11, 16)).toBe("08:43"); // первый медленный цикл: 08:43:50–08:44:30
+    // все серии вместе — это и есть потеря производительности S01: 24 000 − 21 600 с = 40 мин
+    expect(series.reduce((a, x) => a + x.lost_min, 0)).toBe(40);
+  });
+
+  test("единичные медленные циклы не считаются замедлением", () => {
+    // S01 без серий: все циклы по норме, кроме одного выброса 40 с
+    const cycles = S01.cycles.map((c) => ({ ...c, durationS: c.cycleNo === 10 ? 40 : 30 }));
+    const r = compute({ ...S01, cycles });
+    expect(r.slow_cycles).toBe(1);
+    expect(r.slow_series).toHaveLength(0);
+  });
+});
+
 describe("остальные смены", () => {
   test("S01: данные полные — OEE определён", () => {
     const r = compute(S01);

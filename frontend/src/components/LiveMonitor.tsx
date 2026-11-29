@@ -153,6 +153,15 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
     );
   };
 
+  // замедление идёт прямо сейчас: последняя серия медленных циклов закончилась не раньше двух циклов назад
+  const lastSlow = report?.slow_series?.[report.slow_series.length - 1];
+  const slowNow =
+    lastSlow && report && !finished
+      ? new Date(report.end).getTime() - new Date(lastSlow.end).getTime() <= lastSlow.cycle_s * 2000
+        ? lastSlow
+        : null
+      : null;
+
   const status = device
     ? device.online
       ? `Станок ${device.machine_id} на связи`
@@ -245,6 +254,18 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
               </div>
             </div>
           </header>
+
+          {slowNow && (
+            // предупреждение мастеру в момент, когда станок начал работать медленнее нормы
+            <div
+              className="rounded-md border border-[var(--warn)] bg-[var(--surface-2)] px-4 py-3 text-sm"
+              role="alert"
+            >
+              <b className="text-[var(--warn)]">Станок работает медленно:</b> цикл {nf(slowNow.cycle_s, 0)} с вместо{" "}
+              {nf(slowNow.ideal_cycle_s, 0)} с (скорость {nf(slowNow.speed_pct, 0)} %), с {hm(slowNow.start)} уже
+              потеряно {nf(slowNow.lost_units, 0)} шт.
+            </div>
+          )}
 
           <div className="panel grid grid-cols-2 overflow-hidden md:grid-cols-5 md:divide-x md:divide-[var(--border)]">
             {(

@@ -2,9 +2,10 @@
  * AniloP · контроллер ТПА на ESP32-S3
  *
  * Плата изображает контроллер термопластавтомата и шлёт события в OEE-систему по MQTT:
- *   - кнопка BOOT (GPIO0) — пуск / остановка станка;
+ *   - кнопка BOOT (GPIO0): короткое нажатие — пуск / остановка станка,
+ *     долгое (больше 1 с) — замедление: цикл на треть длиннее нормы (для показа потерь скорости);
  *   - встроенный RGB-светодиод — состояние:
- *       зелёный — работа, красный — остановка,
+ *       зелёный — работа, жёлтый — работа с замедлением, красный — остановка,
  *       мигает синим — подключение к Wi-Fi, мигает жёлтым — подключение к брокеру;
  *   - во время работы каждые CYCLE_S секунд — завершённый цикл литья (CAVITIES деталей);
  *   - при остановке — сообщение контроллера «Цикл остановлен с панели».
@@ -39,6 +40,7 @@ const String TOPIC_STATUS = String("tpa/") + MACHINE_ID + "/status";
 const String TOPIC_EVENTS = String("tpa/") + MACHINE_ID + "/events";
 
 bool running = true;               // станок работает (RUN) или стоит (STOP)
+bool slow = false;                 // замедление: цикл длиннее нормы
 unsigned long cycleStartedMs = 0;  // начало текущего цикла
 unsigned long cycleNo = 0;         // номер цикла с момента включения платы
 
@@ -47,10 +49,12 @@ void led(uint8_t r, uint8_t g, uint8_t b) { rgbLedWrite(RGB_BUILTIN, r, g, b); }
 
 /** Цвет по состоянию станка: зелёный — работа, красный — остановка. */
 void showState() {
-  if (running)
-    led(0, 40, 0);
-  else
+  if (!running)
     led(60, 0, 0);
+  else if (slow)
+    led(50, 35, 0);
+  else
+    led(0, 40, 0);
 }
 
 /** Мигание во время подключения: true/false чередуются каждые 250 мс. */
@@ -135,22 +139,28 @@ void connectMqtt() {
 }
 
 // ------------------------------------------------------------------ кнопка
-/** Нажатие кнопки BOOT с подавлением дребезга: true один раз на нажатие. */
-bool buttonPressed() {
-  static bool last = HIGH;
-  static unsigned long changedMs = 0;
-  static bool handled = true;
-  bool now = digitalRead(BUTTON_PIN);
-  if (now != last) {
-    last = now;
-    changedMs = millis();
-    handled = false;
+/** Нажатие кнопки BOOT с подавлением дребезга: 0 — нет, 1 — короткое, 2 — долгое (больше 1 с). */
+int buttonPress() {
+  static bool down = false;
+  static unsigned long pressedMs = 0;
+  bool pressed = digitalRead(BUTTON_PIN) == LOW;
+  if (pressed && !down) {
+    down = true;
+    pressedMs = millis();
+  } else if (!pressed && down) {
+    down = false;
+    unsigned long held = millis() - pressedMs;
+    if (held > 1000) return 2;
+    if (held > 30) return 1;
   }
-  if (!handled && now == LOW && millis() - changedMs > 30) {
-    handled = true;
-    return true;
-  }
-  return false;
+  return 0;
+}
+
+/** Долгое нажатие: включить или выключить замедление цикла. */
+void toggleSlow() {
+  slow = !slow;
+  Serial.println(slow ? "Замедление: цикл на треть длиннее нормы" : "Замедление выключено");
+  showState();
 }
 
 void toggleRun() {
@@ -179,10 +189,13 @@ void loop() {
   if (!mqtt.connected()) connectMqtt();
   mqtt.loop();
 
-  if (buttonPressed()) toggleRun();
+  int press = buttonPress();
+  if (press == 1) toggleRun();
+  if (press == 2) toggleSlow();
 
   // во время работы — завершённый цикл литья
-  if (running && millis() - cycleStartedMs >= (unsigned long)CYCLE_S * 1000UL) {
+  unsigned long cycleMs = (unsigned long)CYCLE_S * 1000UL * (slow ? 4 : 3) / 3;  // замедление: ×4/3
+  if (running && millis() - cycleStartedMs >= cycleMs) {
     float duration = (millis() - cycleStartedMs) / 1000.0f;
     cycleStartedMs = millis();
     cycleNo++;

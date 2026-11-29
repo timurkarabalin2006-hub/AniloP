@@ -75,7 +75,28 @@ export interface ShiftReport {
   stops: Stop[];
   timeline: { record_id: string; state: string; start: string; end: string; left: number; width: number }[];
   hourly: HourRow[]; // почасовой сменный лист
+  slow_series: SlowSeries[]; // серии замедленных циклов
 }
+
+/**
+ * Серия замедленных циклов: станок работает, но медленнее нормы.
+ * Остановок нет, поэтому такую потерю мастер обычно не видит — её показывает система.
+ */
+export interface SlowSeries {
+  start: string; // начало первого медленного цикла
+  end: string; // конец последнего
+  cycles: number;
+  cycle_s: number; // типичная (медианная) длительность цикла в серии
+  ideal_cycle_s: number;
+  speed_pct: number; // скорость относительно нормы: 75 = на 25 % медленнее
+  lost_min: number; // потерянное время
+  lost_units: number; // недоделанные изделия
+}
+
+/** Минимум подряд медленных циклов, чтобы считать это замедлением, а не единичным выбросом. */
+export const SLOW_MIN_CYCLES = 5;
+/** Цикл медленный, если длиннее нормы больше чем на 5 %. */
+export const SLOW_FACTOR = 1.05;
 
 /** Строка почасового сменного листа (как у мастера на бумаге). */
 export interface HourRow {
@@ -239,6 +260,7 @@ export function compute(s: Shift): ShiftReport {
     stops,
     timeline,
     hourly: hourly(s),
+    slow_series: slowSeries(s),
   };
 }
 
@@ -275,6 +297,40 @@ export function hourly(s: Shift): HourRow[] {
     });
     t = t1;
   }
+  return out;
+}
+
+/**
+ * Серии подряд идущих медленных циклов (не короче SLOW_MIN_CYCLES).
+ * Единичные медленные циклы — шум, мастера по ним не тревожим.
+ */
+export function slowSeries(s: Shift): SlowSeries[] {
+  const out: SlowSeries[] = [];
+  const perItem = s.idealCycleS / s.activeCavities;
+  let run: Shift["cycles"] = [];
+  const flush = () => {
+    if (run.length >= SLOW_MIN_CYCLES) {
+      const d = run.map((c) => c.durationS).sort((a, b) => a - b);
+      const median = d[Math.floor(d.length / 2)];
+      const lostS = run.reduce((a, c) => a + c.durationS - s.idealCycleS, 0);
+      out.push({
+        start: toIso(run[0].end - run[0].durationS * 1000, s.tz),
+        end: toIso(run[run.length - 1].end, s.tz),
+        cycles: run.length,
+        cycle_s: median,
+        ideal_cycle_s: s.idealCycleS,
+        speed_pct: Math.round((s.idealCycleS / median) * 100),
+        lost_min: round(lostS / 60, 1),
+        lost_units: Math.round(lostS / perItem),
+      });
+    }
+    run = [];
+  };
+  for (const c of s.cycles) {
+    if (c.durationS > s.idealCycleS * SLOW_FACTOR) run.push(c);
+    else flush();
+  }
+  flush();
   return out;
 }
 

@@ -128,6 +128,33 @@ function Losses({ r }: { r: ShiftReport }) {
   );
 }
 
+/**
+ * Замедления: серии циклов медленнее нормы. Остановок нет, станок «работает»,
+ * поэтому эту потерю мастер обычно не видит — показываем, когда и сколько деталей она съела.
+ */
+function SlowList({ r }: { r: ShiftReport }) {
+  const series = r.slow_series ?? [];
+  if (!series.length) return <p className="text-sm text-[var(--muted)]">Станок работал в норме цикла.</p>;
+  return (
+    <ul className="space-y-2">
+      {series.map((x) => (
+        <li key={x.start} className="rounded-md border border-[var(--border)] px-3 py-2.5 text-sm">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="font-medium num">
+              {hm(x.start)}–{hm(x.end)}
+            </span>
+            <span className="font-medium text-[var(--danger)] num">−{nf(x.lost_units, 0)} шт</span>
+          </div>
+          <div className="mt-0.5 text-xs text-[var(--muted)] num">
+            {nf(x.cycles, 0)} циклов по {nf(x.cycle_s, 0)} с вместо {nf(x.ideal_cycle_s, 0)} с · скорость{" "}
+            {nf(x.speed_pct, 0)} % · потеряно {nf(x.lost_min, 1)} мин
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function StopStatus({ s }: { s: StopItem }) {
   if (s.decision) return <span className="text-[var(--muted)]">подтвердил мастер</span>;
   if (s.model.conflict) return <span className="text-[var(--warn)]">записи расходятся — уточните</span>;
@@ -248,6 +275,23 @@ export function ShiftView(p: Props) {
             meta={review > 0 ? <span className="text-[var(--warn)]">проверить {review}</span> : undefined}
           >
             <StopList r={r} selected={p.selectedStopId} onSelect={p.onSelectStop} />
+          </Section>
+          <Section
+            title="Замедления"
+            meta={
+              r.slow_series?.length ? (
+                <span className="num">
+                  −
+                  {nf(
+                    r.slow_series.reduce((a, x) => a + x.lost_units, 0),
+                    0,
+                  )}{" "}
+                  шт
+                </span>
+              ) : undefined
+            }
+          >
+            <SlowList r={r} />
           </Section>
           <Section title="Куда ушли детали">
             <Losses r={r} />

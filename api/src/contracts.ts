@@ -4,7 +4,7 @@
  */
 import type { ShiftReport, Stop } from "./domain/oee";
 
-export type { HourRow, ShiftReport, Stop, StopMessage, StopNote } from "./domain/oee";
+export type { HourRow, ShiftReport, SlowSeries, Stop, StopMessage, StopNote } from "./domain/oee";
 
 // ------------------------------------------------------------ вход
 export interface AuthUser {

@@ -49,6 +49,10 @@ export interface StopMessage {
 }
 
 /** Заметка мастера: интервал наблюдения [start, end) и текст. */
+/** Серия замедленных циклов — тип из контракта API. */
+export type { SlowSeries } from "../../api/src/contracts";
+import type { SlowSeries } from "../../api/src/contracts";
+
 export interface StopNote {
   record_id: string;
   start: string;
@@ -162,6 +166,8 @@ export interface ShiftReport {
   stops: StopItem[];
   timeline: TimelineSegment[];
   hourly?: HourRow[];
+  /** серии замедленных циклов: станок работает, но медленнее нормы */
+  slow_series?: SlowSeries[];
   minutes_by_reason: Record<string, number>;
   llm_enabled: boolean;
 }
