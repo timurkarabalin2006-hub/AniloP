@@ -46,17 +46,24 @@ export interface StopMessage {
   severity?: string;
 }
 
+/** Заметка мастера: интервал наблюдения [start, end) и текст. */
 export interface StopNote {
-  record_id?: string;
-  time?: string;
-  author?: string;
+  record_id: string;
+  start: string;
+  end: string;
   comment: string;
+  /** сколько минут заметка перекрывает остановку */
+  overlap_min?: number;
 }
 
 export interface ExplainToken {
   token: string;
   weight: number;
 }
+
+/** Основание вывода по записи (номер записи и дословные фразы) — тип из контракта API. */
+export type { Evidence } from "../../api/src/contracts";
+import type { Evidence } from "../../api/src/contracts";
 
 export interface StopModelPrediction {
   category: string;
@@ -68,6 +75,8 @@ export interface StopModelPrediction {
   engine?: string;
   /** SHAP: вклад слов сообщения станка и заметки мастера в решение локальной модели */
   explain_tokens?: { message?: ExplainToken[]; note?: ExplainToken[] };
+  /** На что опирается вывод: по каждой записи её номер (S01-A0) и фразы, которые подсвечиваются в тексте */
+  evidence?: Evidence[];
 }
 
 export interface StopDecision {

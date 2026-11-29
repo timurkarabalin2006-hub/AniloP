@@ -12,3 +12,5 @@ frontend/tsconfig.tsbuildinfo
 *.db-journal
 *.db-wal
 *.db-shm
+api/node_modules/
+api/dist/

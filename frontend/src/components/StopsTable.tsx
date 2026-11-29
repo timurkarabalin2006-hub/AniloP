@@ -74,7 +74,9 @@ export function StopsTable({ report, selectedStopId, onSelectStop }: Props) {
 }
 
 export function ReasonBars({ byReason }: { byReason: Record<string, number> }) {
-  const rows = Object.entries(byReason).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const rows = Object.entries(byReason)
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...rows.map(([, v]) => v));
   if (rows.length === 0) return <p className="text-sm text-[var(--muted)]">Простоев нет.</p>;
   return (
@@ -83,7 +85,10 @@ export function ReasonBars({ byReason }: { byReason: Record<string, number> }) {
         <li key={k} className="grid grid-cols-[120px_1fr_56px] items-center gap-3 text-sm">
           <span>{k}</span>
           <span className="h-2 rounded-sm bg-[var(--surface-2)]">
-            <span className="grow block h-2 rounded-sm" style={{ width: `${(v / max) * 100}%`, background: reasonColor(k) }} />
+            <span
+              className="grow block h-2 rounded-sm"
+              style={{ width: `${(v / max) * 100}%`, background: reasonColor(k) }}
+            />
           </span>
           <span className="text-right num">{nf(v, 0)} мин</span>
         </li>

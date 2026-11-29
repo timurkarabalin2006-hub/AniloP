@@ -67,16 +67,29 @@ export function HourlySheet({ report, selectedStopId, onSelectStop }: Props) {
                             title={`${hm(seg.start)}–${hm(seg.end)}, ${cat}`}
                             aria-label={`Остановка ${hm(seg.start)}–${hm(seg.end)}, ${cat}`}
                           >
-                            {width > 22 && <span className="truncate px-1">{cat}{review ? " ?" : ""}</span>}
+                            {width > 22 && (
+                              <span className="truncate px-1">
+                                {cat}
+                                {review ? " ?" : ""}
+                              </span>
+                            )}
                           </button>
                         );
                       }
                       const cls =
-                        seg.state === "RUN" ? "bg-[var(--run)]" : seg.state === "BREAK" ? "hatch-break" : seg.state === "NO_SIGNAL" ? "nosignal" : "";
+                        seg.state === "RUN"
+                          ? "bg-[var(--run)]"
+                          : seg.state === "BREAK"
+                            ? "hatch-break"
+                            : seg.state === "NO_SIGNAL"
+                              ? "nosignal"
+                              : "";
                       return (
                         <div key={seg.record_id} className={`absolute inset-y-0 ${cls}`} style={style}>
                           {seg.state === "BREAK" && width > 22 && (
-                            <span className="absolute inset-0 grid place-items-center text-[11px] text-[var(--muted)]">перерыв</span>
+                            <span className="absolute inset-0 grid place-items-center text-[11px] text-[var(--muted)]">
+                              перерыв
+                            </span>
                           )}
                         </div>
                       );
@@ -85,7 +98,9 @@ export function HourlySheet({ report, selectedStopId, onSelectStop }: Props) {
                 </td>
                 <td className="py-2.5 text-right font-semibold num">{nf(h.produced, 0)}</td>
                 <td className="py-2.5 text-right num text-[var(--muted)]">{nf(h.target, 0)}</td>
-                <td className={`py-2.5 text-right font-medium num ${diff < 0 ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>
+                <td
+                  className={`py-2.5 text-right font-medium num ${diff < 0 ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}
+                >
                   {sign(diff)}
                 </td>
               </tr>
@@ -94,27 +109,36 @@ export function HourlySheet({ report, selectedStopId, onSelectStop }: Props) {
         </tbody>
         <tfoot className="text-sm">
           <tr className="border-t-2 border-[var(--border)] text-[var(--muted)]">
-            <td colSpan={2} className="pt-3">Выпущено по циклам</td>
+            <td colSpan={2} className="pt-3">
+              Выпущено по циклам
+            </td>
             <td className="pt-3 text-right num">{nf(fact, 0)}</td>
             <td className="pt-3 text-right num">{nf(plan, 0)}</td>
             <td className="pt-3 text-right num">{sign(fact - plan)}</td>
           </tr>
           <tr className="text-[var(--muted)]">
-            <td colSpan={2} className="pt-1.5">Брак по сводке ОТК</td>
+            <td colSpan={2} className="pt-1.5">
+              Брак по сводке ОТК
+            </td>
             <td className="pt-1.5 text-right num">−{nf(report.rejected, 0)}</td>
             <td />
             <td className="pt-1.5 text-right num">−{nf(report.rejected, 0)}</td>
           </tr>
           <tr className="font-semibold">
-            <td colSpan={2} className="pt-2">Годных за смену</td>
+            <td colSpan={2} className="pt-2">
+              Годных за смену
+            </td>
             <td className="pt-2 text-right num">{nf(report.good, 0)}</td>
             <td className="pt-2 text-right num">{nf(report.target_good, 0)}</td>
-            <td className={`pt-2 text-right num ${report.good < report.target_good ? "text-[var(--danger)]" : ""}`}>{sign(report.good - report.target_good)}</td>
+            <td className={`pt-2 text-right num ${report.good < report.target_good ? "text-[var(--danger)]" : ""}`}>
+              {sign(report.good - report.target_good)}
+            </td>
           </tr>
         </tfoot>
       </table>
       <p className="mt-3 text-xs text-[var(--faint)]">
-        Сделали — детали по циклам станка, брак ОТК вычитается в конце смены. Норма — план годных на рабочие минуты часа. Нажмите на остановку, чтобы разобрать причину.
+        Сделали — детали по циклам станка, брак ОТК вычитается в конце смены. Норма — план годных на рабочие минуты
+        часа. Нажмите на остановку, чтобы разобрать причину.
       </p>
     </div>
   );

@@ -5,6 +5,7 @@
     OPENAI_API_KEY    → OpenAI   (модель: OPENAI_MODEL, по умолчанию gpt-4.1-mini)
 Если ключа нет или запрос упал — функции возвращают None, и система работает на локальной модели.
 """
+
 from __future__ import annotations
 
 import json
@@ -37,16 +38,24 @@ def chat(system: str, user: str, max_tokens: int = 600) -> str | None:
     try:
         if p == "anthropic":
             import anthropic
+
             client = anthropic.Anthropic(timeout=30)
-            r = client.messages.create(model=model_name(), max_tokens=max_tokens, system=system,
-                                       messages=[{"role": "user", "content": user}])
+            r = client.messages.create(
+                model=model_name(),
+                max_tokens=max_tokens,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+            )
             return "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
         if p == "openai":
             from openai import OpenAI
+
             client = OpenAI(timeout=30)
-            r = client.chat.completions.create(model=model_name(), max_tokens=max_tokens,
-                                               messages=[{"role": "system", "content": system},
-                                                         {"role": "user", "content": user}])
+            r = client.chat.completions.create(
+                model=model_name(),
+                max_tokens=max_tokens,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            )
             return r.choices[0].message.content
     except Exception as e:  # сеть, ключ, лимиты — тихий откат
         print(f"[llm] {p} error, fallback:", e)
@@ -58,7 +67,7 @@ def chat_json(system: str, user: str, max_tokens: int = 600) -> dict | None:
     if not text:
         return None
     try:
-        return json.loads(text[text.find("{"): text.rfind("}") + 1])
+        return json.loads(text[text.find("{") : text.rfind("}") + 1])
     except Exception:
         print("[llm] bad JSON:", text[:200])
         return None

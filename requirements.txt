@@ -1,24 +1,18 @@
-# веб и API
+# ML-сервис (backend/ml_service.py) и эмулятор ТПА.
+# Основной API — NestJS (api/), его зависимости в api/package.json.
+
+# веб-сервис ML
 fastapi
 uvicorn[standard]
-python-multipart
+pydantic
 python-dotenv
-pyjwt
-# данные и Excel
-pandas
-openpyxl
-# база данных: SQLAlchemy + PostgreSQL (локально по умолчанию SQLite)
-sqlalchemy
-psycopg2-binary
-# ML и объяснимость
+# модель причин и объяснимость
 catboost
-shap  # необязательно: включается USE_SHAP_LIB=1
 numpy
+shap  # необязательно: включается USE_SHAP_LIB=1
 # языковые модели (необязательно, по ключу в .env)
 anthropic
 openai
-# PDF-отчёт (после установки: python -m playwright install chromium)
-playwright
 # тесты
 pytest
 httpx

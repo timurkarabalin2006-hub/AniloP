@@ -9,6 +9,7 @@
 
 --speed 120 — смена 8 часов проходит за 4 минуты.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,25 +37,74 @@ def build_events(shift) -> list[dict]:
     base = {"machine_id": shift.machine_id, "shift_id": shift.shift_id}
     ev: list[tuple[datetime, int, dict]] = []
     # порядок при одинаковом времени: старт смены → конец состояния → начало состояния → прочее
-    ev.append((shift.start, 0, {**base, "type": "shift_start", "product": shift.product,
-                                "start": shift.start.isoformat(), "end": shift.end.isoformat(),
-                                "planned_seconds": shift.planned_seconds, "ideal_cycle_s": shift.ideal_cycle_s,
-                                "active_cavities": shift.active_cavities, "target_good": shift.target_good,
-                                "breaks": [[a.isoformat(), b.isoformat()] for a, b in shift.breaks]}))
+    ev.append(
+        (
+            shift.start,
+            0,
+            {
+                **base,
+                "type": "shift_start",
+                "product": shift.product,
+                "start": shift.start.isoformat(),
+                "end": shift.end.isoformat(),
+                "planned_seconds": shift.planned_seconds,
+                "ideal_cycle_s": shift.ideal_cycle_s,
+                "active_cavities": shift.active_cavities,
+                "target_good": shift.target_good,
+                "breaks": [[a.isoformat(), b.isoformat()] for a, b in shift.breaks],
+            },
+        )
+    )
     for st in shift.states:
-        ev.append((st.start, 2, {**base, "type": "state_start", "record_id": st.record_id, "state": st.state}))
+        ev.append(
+            (st.start, 2, {**base, "type": "state_start", "record_id": st.record_id, "state": st.state})
+        )
         ev.append((st.end, 1, {**base, "type": "state_end", "record_id": st.record_id, "state": st.state}))
     for c in shift.cycles:
-        ev.append((c.end, 3, {**base, "type": "cycle", "cycle_no": c.cycle_no,
-                              "duration_s": c.duration_s, "produced": c.produced}))
+        ev.append(
+            (
+                c.end,
+                3,
+                {
+                    **base,
+                    "type": "cycle",
+                    "cycle_no": c.cycle_no,
+                    "duration_s": c.duration_s,
+                    "produced": c.produced,
+                },
+            )
+        )
     for m in shift.messages:
         ev.append((m.time, 3, {**base, "type": "message", "record_id": m.record_id, "text": m.text}))
     for n in shift.notes:  # мастер записывает заметку по факту, в конце наблюдения
-        ev.append((n.end, 4, {**base, "type": "note", "record_id": n.record_id, "start": n.start.isoformat(),
-                              "end": n.end.isoformat(), "comment": n.comment}))
+        ev.append(
+            (
+                n.end,
+                4,
+                {
+                    **base,
+                    "type": "note",
+                    "record_id": n.record_id,
+                    "start": n.start.isoformat(),
+                    "end": n.end.isoformat(),
+                    "comment": n.comment,
+                },
+            )
+        )
     if shift.produced is not None:  # сводка ОТК приходит в конце смены
-        ev.append((shift.end, 5, {**base, "type": "quality", "scope": shift.quality_scope,
-                                  "produced": shift.produced, "rejected": shift.rejected}))
+        ev.append(
+            (
+                shift.end,
+                5,
+                {
+                    **base,
+                    "type": "quality",
+                    "scope": shift.quality_scope,
+                    "produced": shift.produced,
+                    "rejected": shift.rejected,
+                },
+            )
+        )
     ev.append((shift.end, 6, {**base, "type": "shift_end"}))
     ev.sort(key=lambda x: (x[0], x[1]))
     for t, _, e in ev:
@@ -63,8 +113,12 @@ def build_events(shift) -> list[dict]:
 
 
 def post(url: str, payload: dict) -> None:
-    req = urllib.request.Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                                 headers={"Content-Type": "application/json"}, method="POST")
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
     with urllib.request.urlopen(req, timeout=10) as r:
         r.read()
 
@@ -85,7 +139,9 @@ def main() -> None:
     run_id = a.run_id or f"{shift.shift_id}-{uuid.uuid4().hex[:6]}"
     url = f"{a.server}/api/live/events?run_id={run_id}"
     events = build_events(shift)
-    print(f"ТПА {shift.machine_id}, смена {shift.shift_id}: {len(events)} событий, ускорение x{a.speed:g}, run_id={run_id}")
+    print(
+        f"ТПА {shift.machine_id}, смена {shift.shift_id}: {len(events)} событий, ускорение x{a.speed:g}, run_id={run_id}"
+    )
 
     t0 = datetime.fromisoformat(events[0]["time"])
     wall0 = time.monotonic()
@@ -101,7 +157,9 @@ def main() -> None:
             time.sleep(wait)
         batch.append(e)
         if e["type"] not in ("cycle",):
-            print(f"  {e['time'][11:19]}  {e['type']:<12} {e.get('state') or e.get('text') or e.get('comment') or ''}")
+            print(
+                f"  {e['time'][11:19]}  {e['type']:<12} {e.get('state') or e.get('text') or e.get('comment') or ''}"
+            )
     if batch:
         post(url, {"events": batch})
     print("Смена воспроизведена.")

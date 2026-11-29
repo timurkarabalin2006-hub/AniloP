@@ -1,0 +1,154 @@
+// Anilop OEE — модель данных.
+// Исходные данные (CSV кейса) — таблицы Shift…Cycle, перезаписываются при импорте.
+// Решения мастера, кэш модели и события эмулятора хранятся отдельно и накладываются поверх.
+// Ключ смены — "machine_id/shift_id" (например "TPA-01/S01"): таблицы кейса соединяются по этой паре.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// shifts.csv + quality.csv
+model Shift {
+  key            String   @id
+  machineId      String
+  shiftId        String
+  product        String
+  start          DateTime
+  end            DateTime
+  tzOffsetMin    Int // смещение исходного времени (+05:00 = 300): ответы API отдаются в местном времени
+  plannedSeconds Int // перерыв уже вычтен
+  idealCycleS    Float
+  activeCavities Int
+  targetGood     Int
+  qualityScope   String? // whole_shift | observed_cycles_only; null — сводки ОТК нет
+  produced       Int?
+  rejected       Int?
+  source         String // откуда загружено: basic/S01, advanced, upload/…
+  importedAt     DateTime @default(now())
+
+  breaks   PlannedBreak[]
+  states   StateRecord[]
+  messages Message[]
+  notes    Note[]
+  cycles   Cycle[]
+
+  @@unique([machineId, shiftId])
+  @@index([machineId, start])
+}
+
+model PlannedBreak {
+  id       Int      @id @default(autoincrement())
+  shiftKey String
+  shift    Shift    @relation(fields: [shiftKey], references: [key], onDelete: Cascade)
+  start    DateTime
+  end      DateTime
+
+  @@index([shiftKey])
+}
+
+// states.csv — интервалы [start, end): RUN | STOP | BREAK | NO_SIGNAL
+model StateRecord {
+  shiftKey String
+  shift    Shift    @relation(fields: [shiftKey], references: [key], onDelete: Cascade)
+  recordId String
+  start    DateTime
+  end      DateTime
+  state    String
+
+  @@id([shiftKey, recordId])
+  @@index([shiftKey, start])
+}
+
+// messages.csv — сообщения контроллера
+model Message {
+  shiftKey String
+  shift    Shift    @relation(fields: [shiftKey], references: [key], onDelete: Cascade)
+  recordId String
+  time     DateTime
+  text     String
+
+  @@id([shiftKey, recordId])
+  @@index([shiftKey, time])
+}
+
+// notes.csv — заметки мастера
+model Note {
+  shiftKey String
+  shift    Shift    @relation(fields: [shiftKey], references: [key], onDelete: Cascade)
+  recordId String
+  start    DateTime
+  end      DateTime
+  comment  String
+
+  @@id([shiftKey, recordId])
+  @@index([shiftKey, start])
+}
+
+// cycles.csv
+model Cycle {
+  shiftKey  String
+  shift     Shift    @relation(fields: [shiftKey], references: [key], onDelete: Cascade)
+  cycleNo   Int
+  end       DateTime
+  durationS Float
+  produced  Int
+
+  @@id([shiftKey, cycleNo])
+}
+
+// Текущее решение мастера по остановке
+model Decision {
+  shiftKey      String
+  stopId        String
+  category      String
+  modelCategory String?
+  master        String?
+  comment       String?
+  decidedAt     DateTime @default(now())
+
+  @@id([shiftKey, stopId])
+}
+
+// История решений: кто, когда и что поменял
+model DecisionLog {
+  id            Int      @id @default(autoincrement())
+  shiftKey      String
+  stopId        String
+  category      String
+  modelCategory String?
+  master        String?
+  comment       String?
+  decidedAt     DateTime @default(now())
+
+  @@index([shiftKey, stopId])
+}
+
+// Кэш ответов ML-сервиса (по движку: local или llm:…)
+model Prediction {
+  shiftKey  String
+  stopId    String
+  engine    String
+  payload   Json
+  createdAt DateTime @default(now())
+
+  @@id([shiftKey, stopId, engine])
+}
+
+// События эмулятора / станка в реальном времени
+model LiveEvent {
+  id         Int      @id @default(autoincrement())
+  runId      String
+  machineId  String
+  shiftId    String
+  type       String
+  time       String // ISO с исходным смещением
+  payload    Json
+  receivedAt DateTime @default(now())
+
+  @@index([runId, id])
+}

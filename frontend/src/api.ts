@@ -66,25 +66,25 @@ export const api = {
     machineId: string,
     shiftId: string,
     stopId: string,
-    payload: { category: string; master?: string; comment?: string }
+    payload: { category: string; master?: string; comment?: string },
   ) =>
     request<ShiftReport>(
       `/api/shifts/${encodeURIComponent(machineId)}/${encodeURIComponent(shiftId)}/stops/${encodeURIComponent(stopId)}/decision`,
-      { method: "POST", body: JSON.stringify(payload) }
+      { method: "POST", body: JSON.stringify(payload) },
     ),
   undoDecision: (machineId: string, shiftId: string, stopId: string) =>
     request<ShiftReport>(
       `/api/shifts/${encodeURIComponent(machineId)}/${encodeURIComponent(shiftId)}/stops/${encodeURIComponent(stopId)}/decision`,
-      { method: "DELETE" }
+      { method: "DELETE" },
     ),
   getHistory: (machineId: string, shiftId: string, stopId: string) =>
     request<StopDecision[]>(
-      `/api/shifts/${encodeURIComponent(machineId)}/${encodeURIComponent(shiftId)}/stops/${encodeURIComponent(stopId)}/history`
+      `/api/shifts/${encodeURIComponent(machineId)}/${encodeURIComponent(shiftId)}/stops/${encodeURIComponent(stopId)}/history`,
     ),
   reclassifyStop: (machineId: string, shiftId: string, stopId: string) =>
     request<ShiftReport>(
       `/api/shifts/${encodeURIComponent(machineId)}/${encodeURIComponent(shiftId)}/stops/${encodeURIComponent(stopId)}/reclassify`,
-      { method: "POST" }
+      { method: "POST" },
     ),
   importFiles: (files: FileList) => {
     const fd = new FormData();

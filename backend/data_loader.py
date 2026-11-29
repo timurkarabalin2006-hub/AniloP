@@ -4,6 +4,7 @@
 Интервалы [start, end) — начало включается, конец нет.
 Таблицы соединяются по (machine_id, shift_id).
 """
+
 from __future__ import annotations
 
 import csv
@@ -92,8 +93,11 @@ def load_folder(folder: Path, source: str = "") -> dict[str, Shift]:
     shifts: dict[str, Shift] = {}
     for r in rows["shifts"]:
         s = Shift(
-            machine_id=r["machine_id"], shift_id=r["shift_id"], product=r["product"],
-            start=_dt(r["start"]), end=_dt(r["end"]),
+            machine_id=r["machine_id"],
+            shift_id=r["shift_id"],
+            product=r["product"],
+            start=_dt(r["start"]),
+            end=_dt(r["end"]),
             planned_seconds=int(float(r["planned_seconds"])),
             ideal_cycle_s=float(r["ideal_cycle_s"]),
             active_cavities=int(float(r["active_cavities"])),
@@ -103,28 +107,30 @@ def load_folder(folder: Path, source: str = "") -> dict[str, Shift]:
         shifts[s.key] = s
 
     def get(r: dict) -> Shift | None:
-        return shifts.get(f'{r["machine_id"]}/{r["shift_id"]}')
+        return shifts.get(f"{r['machine_id']}/{r['shift_id']}")
 
     for r in rows["planned_breaks"]:
-        if (s := get(r)):
+        if s := get(r):
             s.breaks.append((_dt(r["start"]), _dt(r["end"])))
     for r in rows["states"]:
-        if (s := get(r)):
+        if s := get(r):
             s.states.append(State(r["record_id"], _dt(r["start"]), _dt(r["end"]), r["state"].upper()))
     for r in rows["messages"]:
-        if (s := get(r)):
+        if s := get(r):
             s.messages.append(Message(r["record_id"], _dt(r["time"]), r["message"]))
     for r in rows["notes"]:
-        if (s := get(r)):
+        if s := get(r):
             s.notes.append(Note(r["record_id"], _dt(r["start"]), _dt(r["end"]), r["comment"]))
     for r in rows["quality"]:
-        if (s := get(r)):
+        if s := get(r):
             s.quality_scope = r.get("scope") or "whole_shift"
             s.produced = int(float(r["produced"]))
             s.rejected = int(float(r["rejected"]))
     for r in rows["cycles"]:
-        if (s := get(r)):
-            s.cycles.append(Cycle(int(r["cycle_no"]), _dt(r["end"]), float(r["duration_s"]), int(float(r["produced"]))))
+        if s := get(r):
+            s.cycles.append(
+                Cycle(int(r["cycle_no"]), _dt(r["end"]), float(r["duration_s"]), int(float(r["produced"])))
+            )
 
     for s in shifts.values():
         s.states.sort(key=lambda x: x.start)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import type { ExplainToken, StopDecision, StopItem } from "../types";
+import type { Evidence, ExplainToken, StopDecision, StopItem } from "../types";
 import { hm, nf, reasonColor } from "../utils/format";
 
 interface StopDrawerProps {
@@ -14,15 +14,66 @@ interface StopDrawerProps {
   onReclassify: (stopId: string) => Promise<void>;
 }
 
-function Record({ who, time, text, tokens }: { who: string; time?: string; text?: string; tokens?: ExplainToken[] }) {
+/**
+ * Текст записи с подсвеченными фразами, на которые опирается ИИ.
+ * Поиск без учёта регистра; пересекающиеся фразы пропускаются.
+ */
+function Highlighted({ text, quotes }: { text: string; quotes: string[] }) {
+  const low = text.toLowerCase();
+  const spans = quotes
+    .map((q) => [low.indexOf(q.toLowerCase()), q.length] as const)
+    .filter(([i]) => i >= 0)
+    .map(([i, n]) => [i, i + n] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const parts: React.ReactNode[] = [];
+  let pos = 0;
+  for (const [a, b] of spans) {
+    if (a < pos) continue;
+    parts.push(text.slice(pos, a));
+    parts.push(
+      <mark
+        key={a}
+        className="rounded-sm bg-[var(--surface-2)] px-0.5 font-medium text-[var(--text)] underline decoration-2 underline-offset-2"
+      >
+        {text.slice(a, b)}
+      </mark>,
+    );
+    pos = b;
+  }
+  parts.push(text.slice(pos));
+  return <>{parts}</>;
+}
+
+function Record({
+  who,
+  time,
+  text,
+  tokens,
+  evidence,
+}: {
+  who: string;
+  time?: string;
+  text?: string;
+  tokens?: ExplainToken[];
+  evidence?: Evidence;
+}) {
   const max = Math.max(1e-6, ...(tokens ?? []).map((t) => Math.abs(t.weight)));
   return (
     <div className="rounded-md border border-[var(--border)] bg-[var(--sheet)] p-3.5">
       <div className="flex justify-between text-xs text-[var(--muted)]">
-        <span>{who}</span>
+        <span>
+          {who}
+          {evidence?.record_id && <span className="ml-1.5 num">· запись {evidence.record_id}</span>}
+        </span>
         {time && <span className="num">{hm(time)}</span>}
       </div>
-      <p className="mt-1 text-sm">{text || <span className="text-[var(--faint)]">записи нет</span>}</p>
+      <p className="mt-1 text-sm">
+        {text ? (
+          <Highlighted text={text} quotes={evidence?.quotes ?? []} />
+        ) : (
+          <span className="text-[var(--faint)]">записи нет</span>
+        )}
+      </p>
       {tokens && tokens.length > 0 && (
         <ul className="mt-3 space-y-1">
           {tokens.map((t) => (
@@ -49,7 +100,16 @@ function Record({ who, time, text, tokens }: { who: string; time?: string; text?
   );
 }
 
-export function StopDrawer({ stop, categories, canEdit, history, onClose, onSave, onUndo, onReclassify }: StopDrawerProps) {
+export function StopDrawer({
+  stop,
+  categories,
+  canEdit,
+  history,
+  onClose,
+  onSave,
+  onUndo,
+  onReclassify,
+}: StopDrawerProps) {
   const [picked, setPicked] = useState("");
   const [master, setMaster] = useState("");
   const [comment, setComment] = useState("");
@@ -78,10 +138,20 @@ export function StopDrawer({ stop, categories, canEdit, history, onClose, onSave
       setBusy(false);
     }
   };
-  const hasTokens = !!(m.explain_tokens?.message?.length || m.explain_tokens?.note?.length);
+  const hasTokens = !!(
+    m.explain_tokens?.message?.length ||
+    m.explain_tokens?.note?.length ||
+    m.evidence?.some((e) => e.quotes.length)
+  );
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" role="dialog" aria-modal="true" aria-label="Разбор остановки" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/30"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Разбор остановки"
+      onClick={onClose}
+    >
       <div
         className="h-full w-full max-w-[520px] overflow-y-auto border-l border-[var(--border)] bg-[var(--bg)] shadow-xl"
         onClick={(e) => e.stopPropagation()}
@@ -93,18 +163,36 @@ export function StopDrawer({ stop, categories, canEdit, history, onClose, onSave
             </h2>
             <p className="text-sm text-[var(--muted)] num">{nf(stop.minutes, 0)} мин простоя</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Закрыть" className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Закрыть"
+            className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="space-y-6 px-6 py-5">
           <div className="space-y-2.5">
-            <Record who="Сообщение станка" time={stop.message?.time} text={stop.message?.text} tokens={m.explain_tokens?.message} />
-            <Record who="Заметка мастера" time={stop.note?.time} text={stop.note?.comment} tokens={m.explain_tokens?.note} />
+            <Record
+              who="Сообщение станка"
+              time={stop.message?.time}
+              text={stop.message?.text}
+              tokens={m.explain_tokens?.message}
+              evidence={m.evidence?.find((e) => e.source === "message")}
+            />
+            <Record
+              who="Заметка мастера"
+              time={stop.note?.start}
+              text={stop.note?.comment}
+              tokens={m.explain_tokens?.note}
+              evidence={m.evidence?.find((e) => e.source === "note")}
+            />
             {hasTokens && (
               <p className="text-xs text-[var(--faint)]">
-                Полоски показывают, какие слова повлияли на решение локальной модели (SHAP): длиннее полоска, сильнее влияние.
+                Подчёркнуты фразы, на которые опирается вывод ИИ. Полоски показывают вклад слов в решение локальной
+                модели (SHAP): длиннее полоска, сильнее влияние.
               </p>
             )}
           </div>
@@ -120,7 +208,9 @@ export function StopDrawer({ stop, categories, canEdit, history, onClose, onSave
             </div>
             {(m.conflict || m.needs_review) && (
               <p className={`mt-2 text-sm font-medium ${m.conflict ? "text-[var(--danger)]" : "text-[var(--warn)]"}`}>
-                {m.conflict ? "Записи станка и мастера противоречат друг другу." : "Записи не называют причину однозначно."}
+                {m.conflict
+                  ? "Записи станка и мастера противоречат друг другу."
+                  : "Записи не называют причину однозначно."}
               </p>
             )}
             {m.explanation && <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">{m.explanation}</p>}
@@ -198,12 +288,19 @@ export function StopDrawer({ stop, categories, canEdit, history, onClose, onSave
                     {busy ? "Сохраняю…" : "Сохранить причину"}
                   </button>
                   {stop.decision && (
-                    <button type="button" disabled={busy} onClick={() => run(() => onUndo(stop.record_id))} className="text-sm text-[var(--muted)] hover:text-[var(--text)]">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => run(() => onUndo(stop.record_id))}
+                      className="text-sm text-[var(--muted)] hover:text-[var(--text)]"
+                    >
                       Вернуть вывод ИИ
                     </button>
                   )}
                 </div>
-                <p className="text-xs text-[var(--faint)]">Минуты перейдут в выбранную причину, модель дообучится на этом решении.</p>
+                <p className="text-xs text-[var(--faint)]">
+                  Минуты перейдут в выбранную причину, модель дообучится на этом решении.
+                </p>
               </div>
             ) : (
               <p className="mt-3 text-sm text-[var(--muted)]">Режим просмотра: менять причины может только мастер.</p>

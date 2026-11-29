@@ -147,7 +147,7 @@ export function LossChart({ report, theme }: { report: ShiftReport; theme: strin
           },
         ],
       },
-      true
+      true,
     );
   }
 
