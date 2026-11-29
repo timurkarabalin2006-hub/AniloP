@@ -62,6 +62,7 @@ class ShiftReport:
     warnings: list[str] = field(default_factory=list)
     stops: list[Stop] = field(default_factory=list)
     timeline: list[dict] = field(default_factory=list)
+    hourly: list[dict] = field(default_factory=list)  # почасовой сменный лист
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -141,6 +142,8 @@ def compute(s: Shift) -> ShiftReport:
                  "left": round((st.start - s.start).total_seconds() / span * 100, 3),
                  "width": round(st.seconds / span * 100, 3)} for st in s.states]
 
+    hourly = _hourly(s)
+
     return ShiftReport(
         key=s.key, machine_id=s.machine_id, shift_id=s.shift_id, product=s.product,
         start=s.start.isoformat(), end=s.end.isoformat(), source=s.source,
@@ -153,8 +156,36 @@ def compute(s: Shift) -> ShiftReport:
         availability=availability, performance=performance, quality=quality, oee=oee,
         cycles_count=len(s.cycles), cycles_produced=cyc_prod,
         slow_cycles=len(slow), slow_loss_min=round(slow_loss / 60, 1),
-        warnings=warnings, stops=stops, timeline=timeline,
+        warnings=warnings, stops=stops, timeline=timeline, hourly=hourly,
     )
+
+
+def _hourly(s: Shift) -> list[dict]:
+    """Почасовой разрез смены, как сменный лист у мастера: минуты работы/остановок/перерыва,
+    выпуск по циклам и почасовая норма (план годных, разложенный на плановые минуты)."""
+    from datetime import timedelta
+
+    planned_min = s.planned_seconds / 60 or 1
+    out = []
+    t = s.start.replace(minute=0, second=0, microsecond=0)
+    while t < s.end:
+        t1 = t + timedelta(hours=1)
+        a0, a1 = max(t, s.start), min(t1, s.end)
+        mins = {"RUN": 0.0, "STOP": 0.0, "BREAK": 0.0, "NO_SIGNAL": 0.0}
+        for st in s.states:
+            mins[st.state] = mins.get(st.state, 0.0) + _overlap(st.start, st.end, a0, a1) / 60
+        cyc = [c for c in s.cycles if a0 < c.end <= a1]
+        plan_min = max(0.0, (a1 - a0).total_seconds() / 60 - mins["BREAK"])
+        out.append({
+            "hour": t.isoformat(), "start": a0.isoformat(), "end": a1.isoformat(),
+            "run_min": round(mins["RUN"], 1), "stop_min": round(mins["STOP"], 1),
+            "break_min": round(mins["BREAK"], 1), "no_signal_min": round(mins["NO_SIGNAL"], 1),
+            "produced": sum(c.produced for c in cyc),
+            "slow_cycles": sum(1 for c in cyc if c.duration_s > s.ideal_cycle_s * 1.05),
+            "target": round(s.target_good * plan_min / planned_min),
+        })
+        t = t1
+    return out
 
 
 def minutes_by_reason(stops: list[dict]) -> dict[str, float]:

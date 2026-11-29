@@ -100,6 +100,19 @@ export interface TimelineSegment {
   width: number;
 }
 
+export interface HourRow {
+  hour: string;
+  start: string;
+  end: string;
+  run_min: number;
+  stop_min: number;
+  break_min: number;
+  no_signal_min: number;
+  produced: number;
+  slow_cycles: number;
+  target: number;
+}
+
 export interface ShiftReport {
   key: string;
   machine_id: string;
@@ -133,6 +146,7 @@ export interface ShiftReport {
   warnings: string[];
   stops: StopItem[];
   timeline: TimelineSegment[];
+  hourly?: HourRow[];
   minutes_by_reason: Record<string, number>;
   llm_enabled: boolean;
 }

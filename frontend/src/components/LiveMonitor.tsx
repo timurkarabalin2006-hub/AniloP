@@ -3,7 +3,7 @@ import { api } from "../api";
 import type { LiveEvent, ShiftReport, ShiftSummaryItem } from "../types";
 import { hm, nf, p1, reasonColor } from "../utils/format";
 import { ShiftTimeline, TimelineLegend } from "./ShiftTimeline";
-import { Factor, Section } from "./ShiftView";
+import { Section } from "./ShiftView";
 
 interface LiveMonitorProps {
   shifts: ShiftSummaryItem[];
@@ -186,32 +186,20 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
             </div>
           </header>
 
-          <div className="grid gap-5 lg:grid-cols-[1fr_1fr_1.3fr]">
-            <div className="panel p-5">
-              <div className="text-sm text-[var(--muted)]">Выпущено по циклам</div>
-              <div className="mt-0.5 text-4xl font-semibold md:text-5xl tracking-tight num">
-                {report ? nf(report.cycles_produced, 0) : "0"}
+          <div className="panel grid grid-cols-2 overflow-hidden md:grid-cols-5 md:divide-x md:divide-[var(--border)]">
+            {([
+              ["Выпущено по циклам", report ? nf(report.cycles_produced, 0) : "0", "брак — после ОТК"],
+              ["OEE сейчас", report ? `${p1(report.oee)} %` : "—", "с каждым событием"],
+              ["Доступность", report ? `${p1(report.availability)} %` : "—", `простой ${nf(report?.stop_min ?? 0, 0)} мин`],
+              ["Производительность", report ? `${p1(report.performance)} %` : "—", "к идеальному циклу"],
+              ["Качество", report && finished ? `${p1(report.quality)} %` : "—", report && finished ? `брак ${nf(report.rejected, 0)} шт` : "после ОТК"],
+            ] as [string, string, string][]).map(([k, v, h]) => (
+              <div key={k} className="px-5 py-4">
+                <div className="text-sm text-[var(--muted)]">{k}</div>
+                <div className="mt-1 text-3xl font-semibold tracking-tight num">{v}</div>
+                <div className="mt-1 text-xs text-[var(--faint)]">{h}</div>
               </div>
-              <div className="mt-1 text-sm text-[var(--muted)]">деталей, брак узнаем от ОТК в конце смены</div>
-            </div>
-            <div className="panel p-5">
-              <div className="text-sm text-[var(--muted)]">OEE сейчас</div>
-              <div className="mt-0.5 text-4xl font-semibold md:text-5xl tracking-tight num">
-                {report ? p1(report.oee) : "0,0"}
-                <span className="ml-1 text-2xl text-[var(--muted)]">%</span>
-              </div>
-              <div className="mt-1 text-sm text-[var(--muted)]">пересчитывается с каждым событием</div>
-            </div>
-            <div className="grid gap-3">
-              <Factor label="Доступность" value={report?.availability ?? 0} hint={`простой ${nf(report?.stop_min ?? 0, 0)} мин`} color="var(--r-setup)" />
-              <Factor label="Производительность" value={report?.performance ?? 0} hint="к идеальному циклу" color="var(--r-material)" />
-              <Factor
-                label="Качество"
-                color="var(--good)"
-                value={report && finished ? report.quality : null}
-                hint={report && finished ? `брак ${nf(report.rejected, 0)} шт` : "после ОТК"}
-              />
-            </div>
+            ))}
           </div>
 
           <Section title="Ход смены" meta={runId ? `прошло ${Math.round(progressPct)} %` : undefined}>

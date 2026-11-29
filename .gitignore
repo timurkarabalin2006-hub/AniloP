@@ -8,3 +8,7 @@ data/kdr/uploads/
 catboost_info/
 frontend/node_modules/
 frontend/tsconfig.tsbuildinfo
+
+*.db-journal
+*.db-wal
+*.db-shm

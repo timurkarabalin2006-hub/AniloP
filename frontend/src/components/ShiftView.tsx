@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import type { AskResponse, ShiftAiSummary, ShiftReport } from "../types";
-import { dayText, hm, nf, p1 } from "../utils/format";
+import type { AskResponse, ShiftAiSummary, ShiftReport, StopItem } from "../types";
+import { dayText, hm, nf, p1, reasonColor } from "../utils/format";
 import { AiNotes } from "./AiNotes";
+import { HourlySheet } from "./HourlySheet";
 import { lossBreakdown } from "./LossChart";
-import { ShiftTimeline, TimelineLegend } from "./ShiftTimeline";
-import { ReasonBars, StopsTable } from "./StopsTable";
 
 interface Props {
   report: ShiftReport | null;
@@ -22,7 +21,7 @@ export function Section({ title, meta, children }: { title: string; meta?: React
   return (
     <section className="panel p-5">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        <h2 className="text-base font-semibold">{title}</h2>
         {meta && <div className="text-sm text-[var(--muted)]">{meta}</div>}
       </div>
       {children}
@@ -30,78 +29,48 @@ export function Section({ title, meta, children }: { title: string; meta?: React
   );
 }
 
-export function Ring({ value, color, size = 84, stroke = 9 }: { value: number | null; color: string; size?: number; stroke?: number }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const v = value === null ? 0 : Math.max(0, Math.min(1, value)) * 100;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className="shrink-0 -rotate-90">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-2)" strokeWidth={stroke} />
-      <circle
-        cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
-        strokeDasharray={`${(v / 100) * c} ${c}`}
-      />
-    </svg>
-  );
-}
-
+/** Показатель для онлайн-экрана. */
 export function Factor({ label, value, hint }: { label: string; value: number | null; hint: string; color?: string }) {
   return (
-    <div className="panel flex items-center gap-4 p-4">
-      <div className="relative">
-        <Ring value={value} color="var(--accent)" size={72} stroke={8} />
-        <span className="absolute inset-0 grid place-items-center text-sm font-semibold num">{value === null ? "—" : Math.round(value * 100)}</span>
-      </div>
-      <div className="min-w-0">
-        <div className="text-sm text-[var(--muted)]">{label}</div>
-        <div className="text-2xl font-semibold num leading-tight">{value === null ? "—" : `${p1(value)} %`}</div>
-        <div className="text-xs text-[var(--faint)] num">{hint}</div>
-      </div>
+    <div className="panel p-4">
+      <div className="text-sm text-[var(--muted)]">{label}</div>
+      <div className="mt-1 text-2xl font-semibold num">{value === null ? "—" : `${p1(value)} %`}</div>
+      <div className="text-xs text-[var(--faint)] num">{hint}</div>
     </div>
   );
 }
 
-export function Headline({ r }: { r: ShiftReport }) {
+/** Табло смены как у Vorne: план, факт, недовыпуск, OEE. Цвет только у отклонения. */
+export function Scoreboard({ r }: { r: ShiftReport }) {
   const behind = r.shortfall > 0;
-  const share = r.target_good ? Math.min(100, (r.good / r.target_good) * 100) : 0;
-  const rows: [string, number | null, string][] = [
-    ["Доступность", r.availability, "var(--r-setup)"],
-    ["Производительность", r.performance, "var(--r-material)"],
-    ["Качество", r.quality, "var(--good)"],
-  ];
+  const cell = "px-5 py-4 md:px-6";
   return (
-    <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
-      <div className="panel p-6">
-        <div className={`text-3xl font-semibold tracking-tight md:text-4xl ${behind ? "text-[var(--danger)]" : "text-[var(--good)]"}`}>
-          {behind ? `Не хватило ${nf(r.shortfall, 0)} шт` : `План выполнен, +${nf(-r.shortfall, 0)} шт`}
-        </div>
-        <div className="mt-2 text-[var(--muted)] num">
-          Годных {nf(r.good, 0)} из плана {nf(r.target_good, 0)}
-        </div>
-        <div className="mt-5 h-3 overflow-hidden rounded-full bg-[var(--surface-2)]">
-          <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${share}%` }} />
+    <div className="panel grid grid-cols-2 divide-[var(--border)] overflow-hidden md:grid-cols-4 md:divide-x">
+      <div className={cell}>
+        <div className="text-sm text-[var(--muted)]">План годных</div>
+        <div className="mt-1 text-4xl font-semibold tracking-tight num">{nf(r.target_good, 0)}</div>
+      </div>
+      <div className={cell}>
+        <div className="text-sm text-[var(--muted)]">Факт годных</div>
+        <div className="mt-1 text-4xl font-semibold tracking-tight num">{nf(r.good, 0)}</div>
+        <div className="mt-1 text-xs text-[var(--faint)] num">выпущено {nf(r.produced, 0)}, брак {nf(r.rejected, 0)}</div>
+      </div>
+      <div className={`${cell} ${behind ? "bg-[var(--danger-bg)]" : ""}`}>
+        <div className="text-sm text-[var(--muted)]">{behind ? "Недовыпуск" : "Сверх плана"}</div>
+        <div className={`mt-1 text-4xl font-semibold tracking-tight num ${behind ? "text-[var(--danger)]" : ""}`}>
+          {behind ? "−" : "+"}
+          {nf(Math.abs(r.shortfall || r.good - r.target_good), 0)}
         </div>
       </div>
-      <div className="panel flex items-center gap-6 p-6">
-        <div className="relative shrink-0">
-          <Ring value={r.oee} color="var(--accent)" size={112} stroke={11} />
-          <div className="absolute inset-0 grid place-items-center text-center">
-            <div>
-              <div className="text-2xl font-semibold num leading-none">{p1(r.oee)}%</div>
-              <div className="mt-1 text-xs text-[var(--muted)]">OEE</div>
-            </div>
-          </div>
+      <div className={cell}>
+        <div className="text-sm text-[var(--muted)]">OEE</div>
+        <div className="mt-1 text-4xl font-semibold tracking-tight num">
+          {p1(r.oee)}
+          <span className="ml-0.5 text-xl text-[var(--muted)]">%</span>
         </div>
-        <dl className="grid flex-1 gap-2 text-sm">
-          {rows.map(([k, v]) => (
-            <div key={k} className="flex items-center justify-between gap-3">
-              <dt className="flex items-center gap-2 text-[var(--muted)]">
-                {k}
-              </dt>
-              <dd className="font-semibold num">{v === null ? "—" : `${p1(v)} %`}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-1 text-xs text-[var(--faint)] num">
+          A {p1(r.availability)} · P {p1(r.performance)} · Q {p1(r.quality)}
+        </div>
       </div>
     </div>
   );
@@ -110,26 +79,87 @@ export function Headline({ r }: { r: ShiftReport }) {
 function Losses({ r }: { r: ShiftReport }) {
   const b = lossBreakdown(r);
   const rows: [string, string, number][] = [
-    ["Простои", `${nf(r.stop_min, 0)} мин`, b.stops],
-    ["Медленная работа", `${nf(r.slow_cycles, 0)} медленных циклов`, b.speed],
-    ["Брак", `${nf(r.rejected, 0)} шт`, b.scrap],
+    ["Остановки", `${nf(r.stop_min, 0)} мин · доступность ${p1(r.availability)} %`, b.stops],
+    ["Медленные циклы", `${nf(r.slow_cycles, 0)} шт · производительность ${p1(r.performance)} %`, b.speed],
+    ["Брак ОТК", `${nf(r.rejected, 0)} шт · качество ${p1(r.quality)} %`, b.scrap],
   ];
-  if (b.nodata) rows.splice(1, 0, ["Нет данных со станка", `${nf(r.no_signal_min, 0)} мин`, b.nodata]);
-  const top = Math.max(...rows.map((x) => x[2]), 1);
+  if (b.nodata) rows.splice(1, 0, ["Нет связи со станком", `${nf(r.no_signal_min, 0)} мин`, b.nodata]);
+  const total = rows.reduce((a, x) => a + x[2], 0) || 1;
   return (
-    <ul className="space-y-4">
-      {rows.map(([name, hint, pcs]) => (
-        <li key={name}>
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="font-medium">{name} <span className="text-sm font-normal text-[var(--faint)]">{hint}</span></span>
-            <span className="font-semibold num">−{nf(pcs, 0)} шт</span>
-          </div>
-          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
-            <div className="h-full rounded-full bg-[var(--muted)]" style={{ width: `${(pcs / top) * 100}%` }} />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div>
+      <div className="mb-4 flex h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
+        {rows.map(([n, , v], i) => (
+          <div key={n} style={{ width: `${(v / total) * 100}%`, opacity: 1 - i * 0.25 }} className="bg-[var(--muted)]" />
+        ))}
+      </div>
+      <ul className="divide-y divide-[var(--border)]">
+        {rows.map(([name, hint, pcs]) => (
+          <li key={name} className="flex items-baseline justify-between gap-3 py-2.5">
+            <div>
+              <div className="font-medium">{name}</div>
+              <div className="text-xs text-[var(--faint)] num">{hint}</div>
+            </div>
+            <div className="font-semibold num">−{nf(pcs, 0)} шт</div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-[var(--faint)] num">
+        Максимум за смену при идеальном цикле — {nf(r.theoretical_max, 0)} шт.
+      </p>
+    </div>
+  );
+}
+
+function StopStatus({ s }: { s: StopItem }) {
+  if (s.decision) return <span className="text-[var(--muted)]">подтвердил мастер</span>;
+  if (s.model.conflict) return <span className="text-[var(--warn)]">записи расходятся — уточните</span>;
+  if (s.model.needs_review) return <span className="text-[var(--warn)]">нужна проверка</span>;
+  return <span className="text-[var(--faint)]">определил ИИ</span>;
+}
+
+function StopList({ r, selected, onSelect }: { r: ShiftReport; selected: string | null; onSelect: (id: string) => void }) {
+  if (!r.stops.length) return <p className="text-sm text-[var(--muted)]">Остановок не было.</p>;
+  const byReason = Object.entries(r.minutes_by_reason).filter(([, v]) => v > 0);
+  return (
+    <div>
+      <ul className="space-y-2">
+        {r.stops.map((s) => (
+          <li key={s.record_id}>
+            <button
+              type="button"
+              onClick={() => onSelect(s.record_id)}
+              className={`grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-md border px-3 py-2.5 text-left transition-colors hover:bg-[var(--surface)] ${selected === s.record_id ? "border-[var(--text)]" : "border-[var(--border)]"}`}
+            >
+              <span className="h-8 w-1 rounded-full" style={{ background: reasonColor(s.final_category) }} />
+              <span className="min-w-0">
+                <span className="block font-medium num">
+                  {hm(s.start)}–{hm(s.end)} <span className="font-normal text-[var(--muted)]">· {s.final_category}</span>
+                </span>
+                <span className="block truncate text-xs"><StopStatus s={s} /></span>
+              </span>
+              <span className="font-semibold num">{nf(s.minutes, 0)} мин</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-4 border-t border-[var(--border)] pt-3">
+        <div className="mb-2 flex justify-between text-xs text-[var(--faint)] num">
+          <span>Минуты по причинам</span>
+          <span>всего {nf(r.stop_min, 0)} мин</span>
+        </div>
+        <ul className="space-y-1 text-sm">
+          {byReason.map(([k, v]) => (
+            <li key={k} className="flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full" style={{ background: reasonColor(k) }} />
+                {k}
+              </span>
+              <span className="num">{nf(v, 0)} мин</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }
 
@@ -138,69 +168,49 @@ export function ShiftView(p: Props) {
   if (!r) return <p className="p-10 text-sm text-[var(--muted)]">Загружаю смену…</p>;
   const base = `/api/shifts/${encodeURIComponent(r.machine_id)}/${encodeURIComponent(r.shift_id)}/report`;
   const review = r.stops.filter((s) => s.model.needs_review && !s.decision).length;
+  const btn = "rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]";
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-4 pb-1">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Смена {r.shift_id}, {r.machine_id}
+            Смена {r.shift_id} · {r.machine_id}
           </h1>
           <p className="mt-1 text-sm text-[var(--muted)] num">
-            {r.product}, {dayText(r.start)}, {hm(r.start)}–{hm(r.end)}, в плане {nf(r.planned_min, 0)} мин без перерыва
+            {r.product} · {dayText(r.start)} · {hm(r.start)}–{hm(r.end)} · плановое время {nf(r.planned_min, 0)} мин
           </p>
         </div>
         <div className="flex gap-2">
-          <a href={`${base}.pdf`} download className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)]">
-            Скачать PDF
-          </a>
-          <a href={`${base}.xlsx`} download className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)]">
-            Скачать Excel
-          </a>
+          <a href={`${base}.pdf`} download className={btn}>PDF</a>
+          <a href={`${base}.xlsx`} download className={btn}>Excel</a>
         </div>
       </header>
 
       {r.warnings.length > 0 && (
-        <div className="rounded-md border border-[var(--warn)]/40 bg-[var(--warn)]/10 px-4 py-3 text-sm">
-          {r.warnings.map((w) => (
-            <p key={w}>{w}</p>
-          ))}
+        <div className="rounded-md border border-[var(--warn)]/40 px-4 py-3 text-sm text-[var(--warn)]">
+          {r.warnings.map((w) => <p key={w}>{w}</p>)}
         </div>
       )}
 
-      <Headline r={r} />
+      <Scoreboard r={r} />
 
-      <Section title="Почему не хватило деталей" meta={<span className="num">максимум за смену {nf(r.theoretical_max, 0)} шт</span>}>
-        <Losses r={r} />
-      </Section>
-
-      <Section
-        title="Остановки"
-        meta={
-          <span>
-            нажмите на остановку, чтобы увидеть причину
-            {review > 0 && <span className="text-[var(--warn)]">, проверить {review}</span>}
-          </span>
-        }
-      >
-        <ShiftTimeline report={r} selectedStopId={p.selectedStopId} onSelectStop={p.onSelectStop} />
-        <div className="mt-3 mb-5">
-          <TimelineLegend categories={p.categories} />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <Section title="Смена по часам" meta={<span className="num">работа {nf(r.run_min, 0)} мин · остановки {nf(r.stop_min, 0)} мин</span>}>
+          <HourlySheet report={r} selectedStopId={p.selectedStopId} onSelectStop={p.onSelectStop} />
+        </Section>
+        <div className="space-y-4">
+          <Section title="Остановки" meta={review > 0 ? <span className="text-[var(--warn)]">проверить {review}</span> : undefined}>
+            <StopList r={r} selected={p.selectedStopId} onSelect={p.onSelectStop} />
+          </Section>
+          <Section title="Куда ушли детали">
+            <Losses r={r} />
+          </Section>
         </div>
-        <StopsTable report={r} selectedStopId={p.selectedStopId} onSelectStop={p.onSelectStop} />
-        <div className="mt-6 border-t border-[var(--border)] pt-4">
-          <div className="mb-3 flex items-baseline justify-between text-sm">
-            <span className="font-medium">Минуты простоя по причинам</span>
-            <span className="text-[var(--muted)] num">всего {nf(r.stop_min, 0)} мин, меняется после решения мастера</span>
-          </div>
-          <ReasonBars byReason={r.minutes_by_reason} />
-        </div>
-      </Section>
+      </div>
 
-      <details className="panel group p-5">
-        <summary className="cursor-pointer list-none text-lg font-semibold tracking-tight">
-          Рекомендации и вопрос ИИ <span className="ml-2 text-sm font-normal text-[var(--muted)]">показать</span>
-        </summary>
+      <details className="panel p-5">
+        <summary className="cursor-pointer text-base font-semibold">Разбор смены и вопрос ИИ</summary>
         <div className="mt-4">
           <AiNotes summary={p.summary} loading={p.loadingSummary} llmEnabled={p.llmEnabled} onAsk={p.onAsk} />
         </div>
