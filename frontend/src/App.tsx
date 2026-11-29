@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, setToken } from "./api";
 import { AuthModal } from "./components/AuthModal";
 import type { Route } from "./components/TopBar";
@@ -38,6 +38,9 @@ export function App() {
   const [report, setReport] = useState<ShiftReport | null>(null);
   const [summary, setSummary] = useState<ShiftAiSummary | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [shiftsLoaded, setShiftsLoaded] = useState(false);
+  const loadSeq = useRef(0);
 
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
   const [stopHistory, setStopHistory] = useState<StopDecision[]>([]);
@@ -76,16 +79,28 @@ export function App() {
   const loadShift = useCallback(async (key: string) => {
     const [m, s] = key.split("/");
     if (!m || !s) return;
+    const seq = ++loadSeq.current; // отбрасываем устаревшие ответы при быстром переключении
     setSelectedShiftKey(key);
+    setLoadError(null);
+    setSummary(null);
     window.history.replaceState(null, "", `${window.location.pathname}#${key}`);
-    const rep = await api.getShift(m, s);
-    setReport(rep);
+    try {
+      const rep = await api.getShift(m, s);
+      if (seq !== loadSeq.current) return;
+      setReport(rep);
+    } catch (err) {
+      if (seq !== loadSeq.current) return;
+      setLoadError(err instanceof Error ? err.message : "Не удалось загрузить смену");
+      return;
+    }
     setLoadingSummary(true);
     try {
       const sum = await api.getSummary(m, s);
-      setSummary(sum);
+      if (seq === loadSeq.current) setSummary(sum);
+    } catch {
+      // сводка необязательна: отчёт по смене уже показан
     } finally {
-      setLoadingSummary(false);
+      if (seq === loadSeq.current) setLoadingSummary(false);
     }
   }, []);
 
@@ -102,6 +117,7 @@ export function App() {
     }
     const list = await api.getShifts();
     setShifts(list);
+    setShiftsLoaded(true);
 
     const hashKey = decodeURIComponent(window.location.hash.slice(1));
     const initial = list.find((s) => s.key === hashKey) || list.find((s) => s.shift_id === "S01") || list[0];
@@ -240,6 +256,19 @@ export function App() {
           </aside>
           <main className="min-w-0 px-4 py-7 md:px-10">
             <div className="mx-auto max-w-[1180px]">
+              {!report && loadError ? (
+                <div className="p-10 text-sm">
+                  <p className="text-[var(--danger)]">Не удалось загрузить смену: {loadError}</p>
+                  <button
+                    className="mt-3 rounded-md border border-[var(--border)] px-3 py-1.5 text-[var(--muted)] hover:text-[var(--text)]"
+                    onClick={() => (selectedShiftKey ? void loadShift(selectedShiftKey) : window.location.reload())}
+                  >
+                    Повторить
+                  </button>
+                </div>
+              ) : !report && shiftsLoaded && shifts.length === 0 ? (
+                <p className="p-10 text-sm text-[var(--muted)]">Смен нет. Загрузите данные (админ).</p>
+              ) : (
               <ShiftView
                 report={report}
                 summary={summary}
@@ -255,6 +284,7 @@ export function App() {
                     : Promise.reject(new Error("Смена не выбрана"))
                 }
               />
+              )}
             </div>
           </main>
         </div>
