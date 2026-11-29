@@ -57,7 +57,9 @@ def _facts(r: dict, peers: dict | None) -> dict:
         "смена": r["shift_id"],
         "станок": r["machine_id"],
         "изделие": r["product"],
-        "OEE_%": round(r["oee"] * 100, 1),
+        # при неполных данных OEE смены не определён — модели передаём пояснение, а не цифру
+        "OEE_%": round(r["oee"] * 100, 1) if r.get("oee_defined", True) else None,
+        "OEE_не_определён_почему": r.get("oee_note"),
         "доступность_%": round(r["availability"] * 100, 1),
         "производительность_%": round(r["performance"] * 100, 1),
         "качество_%": round(r["quality"] * 100, 1),
@@ -82,8 +84,12 @@ def rule_summary(r: dict, peers: dict | None = None) -> dict:
     main_loss = max(("остановки", "скорость", "брак"), key=lambda k: L[k])
     reasons = {k: v for k, v in r["minutes_by_reason"].items() if v > 0}
     top = max(reasons, key=reasons.get) if reasons else None
+    # при неполных данных (потеря связи, ОТК не по всей смене) OEE смены не определён
+    oee_text = (
+        f"OEE {_n(r['oee'] * 100)} %" if r.get("oee_defined", True) else "OEE не определён (неполные данные)"
+    )
     headline = (
-        f"OEE {_n(r['oee'] * 100)} %, недовыпуск {_n(r['shortfall'], 0)} шт. "
+        f"{oee_text}, недовыпуск {_n(r['shortfall'], 0)} шт. "
         f"Больше всего выпуска потеряно на {'остановках' if main_loss == 'остановки' else 'скорости' if main_loss == 'скорость' else 'браке'} "
         f"(около {_n(L[main_loss], 0)} шт)."
     )
@@ -98,7 +104,9 @@ def rule_summary(r: dict, peers: dict | None = None) -> dict:
         bullets.append(
             f"Брак {r['rejected']} шт ({_n(r['rejected'] / max(r['produced'], 1) * 100)} % выпуска)."
         )
-    if peers and peers["count"] > 1:
+    if r.get("oee_note"):
+        bullets.insert(0, r["oee_note"])
+    if peers and peers["count"] > 1 and r.get("oee_defined", True):
         d = (r["oee"] - peers["avg_oee"]) * 100
         bullets.append(
             f"{'Выше' if d >= 0 else 'Ниже'} среднего по станку {r['machine_id']} на {_n(abs(d))} п.п. "

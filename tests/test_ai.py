@@ -112,6 +112,15 @@ def test_rule_summary_s01(no_key):
     assert s["actions"]
 
 
+def test_summary_undefined_oee(no_key):
+    """S10-подобная смена: при неполных данных сводка не называет OEE смены цифрой."""
+    client, r = _s01_report()
+    note = "OEE смены не определён: нет связи 100 мин (данные за 78% смены)."
+    s = client.post("/summary", json={"report": {**r, "oee_defined": False, "oee_note": note}}).json()
+    assert s["headline"].startswith("OEE не определён")
+    assert s["bullets"][0] == note
+
+
 def test_llm_summary_and_ask(fake_llm):
     client, r = _s01_report()
     s = client.post("/summary", json={"report": r}).json()

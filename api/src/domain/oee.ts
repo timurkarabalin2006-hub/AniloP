@@ -60,6 +60,13 @@ export interface ShiftReport {
   performance: number;
   quality: number;
   oee: number;
+  /**
+   * OEE смены определён, только если данные полные: связь была всю смену и ОТК посчитал весь выпуск.
+   * Иначе oee — справочная величина по покрытому сигналом времени, а не OEE смены.
+   */
+  oee_defined: boolean;
+  /** Почему OEE не определён (для мастера); null — данные полные */
+  oee_note: string | null;
   cycles_count: number;
   cycles_produced: number;
   slow_cycles: number; // циклы длиннее идеального более чем на 5 %
@@ -158,6 +165,17 @@ export function compute(s: Shift): ShiftReport {
   const quality = produced ? good / produced : 0;
   const oee = availability * performance * quality;
 
+  // OEE смены определён только по полным данным (так считает и контрольный расчёт кейса)
+  const gaps: string[] = [];
+  if (sec.NO_SIGNAL > 0)
+    gaps.push(`нет связи ${Math.round(sec.NO_SIGNAL / 60)} мин (данные за ${pct0(covered / planned)} смены)`);
+  if (scope === "observed_cycles_only") gaps.push("ОТК посчитал выпуск только по зарегистрированным циклам");
+  if (scope === "cycles_only") gaps.push("нет сводки ОТК, брак неизвестен");
+  const oeeDefined = gaps.length === 0;
+  const oeeNote = oeeDefined
+    ? null
+    : `OEE смены не определён: ${gaps.join("; ")}. Справочно по покрытому времени — ${(oee * 100).toFixed(1).replace(".", ",")} %.`;
+
   const slow = s.cycles.filter((c) => c.durationS > s.idealCycleS * 1.05);
   const slowLoss = slow.reduce((a, c) => a + c.durationS - s.idealCycleS, 0);
 
@@ -211,6 +229,8 @@ export function compute(s: Shift): ShiftReport {
     performance,
     quality,
     oee,
+    oee_defined: oeeDefined,
+    oee_note: oeeNote,
     cycles_count: s.cycles.length,
     cycles_produced: cycProd,
     slow_cycles: slow.length,

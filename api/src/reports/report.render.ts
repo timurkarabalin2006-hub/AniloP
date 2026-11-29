@@ -39,7 +39,7 @@ export function renderHtml(r: Report, now = new Date()): string {
     .join("");
   const [topReason, topMin] = byReason[0] ?? [null, 0];
   const action = topMin && topReason ? (ACTIONS[topReason] ?? "") : "";
-  const warn = r.warnings.map((w) => `<li>${e(w)}</li>`).join("");
+  const warn = [...(r.oee_note ? [r.oee_note] : []), ...r.warnings].map((w) => `<li>${e(w)}</li>`).join("");
   const stamp = now
     .toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
     .replace(",", "");
@@ -68,7 +68,7 @@ export function renderHtml(r: Report, now = new Date()): string {
 <h1>Смена ${e(r.shift_id)} · ${e(r.machine_id)}</h1>
 <div class=meta>${e(r.product)} · ${hm(r.start)}–${hm(r.end)}, ${r.start.slice(0, 10)} · плановое время ${num(r.planned_min)} мин</div>
 <div class=kpi>
-  <div><b>${pct(r.oee)}</b><span>OEE</span></div>
+  <div><b>${r.oee_defined ? pct(r.oee) : "не определён"}</b><span>OEE</span></div>
   <div><b>${pct(r.availability)}</b><span>Доступность</span></div>
   <div><b>${pct(r.performance)}</b><span>Производительность</span></div>
   <div><b>${pct(r.quality)}</b><span>Качество</span></div>
@@ -148,7 +148,7 @@ export async function renderXlsx(r: Report): Promise<Buffer> {
     ["Работа, мин", r.run_min],
     ["Остановки, мин", r.stop_min],
     ["Нет сигнала, мин", r.no_signal_min],
-    ["OEE", r.oee],
+    ["OEE", r.oee_defined ? r.oee : "не определён"],
     ["Доступность", r.availability],
     ["Производительность", r.performance],
     ["Качество", r.quality],
@@ -163,8 +163,9 @@ export async function renderXlsx(r: Report): Promise<Buffer> {
   for (const [k, v] of rows) {
     const row = ws.addRow([k, v]);
     row.getCell(1).font = { bold: true };
-    if (percent.has(k)) row.getCell(2).numFmt = "0.00%";
+    if (percent.has(k) && typeof v === "number") row.getCell(2).numFmt = "0.00%";
   }
+  if (r.oee_note) ws.addRow(["Почему OEE не определён", r.oee_note]).getCell(1).font = { bold: true };
   ws.getColumn(1).width = 30;
   ws.getColumn(2).width = 28;
 

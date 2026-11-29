@@ -54,6 +54,7 @@ export class ShiftsController {
         date: r.start.slice(0, 10),
         source: s.source,
         oee: r.oee,
+        oee_defined: r.oee_defined,
         availability: r.availability,
         performance: r.performance,
         quality: r.quality,

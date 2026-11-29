@@ -29,7 +29,12 @@ export function ShiftRail({ shifts, selectedKey, onSelect }: Props) {
                 <span className="font-medium">
                   {s.shift_id} <span className="font-normal text-[var(--muted)]">{s.machine_id}</span>
                 </span>
-                <span className="text-right font-medium num">{p1(s.oee)}</span>
+                <span
+                  className={`text-right font-medium num ${s.oee_defined === false ? "text-[var(--faint)]" : ""}`}
+                  title={s.oee_defined === false ? "OEE не определён: неполные данные" : undefined}
+                >
+                  {s.oee_defined === false ? "—" : p1(s.oee)}
+                </span>
                 <span className="text-xs text-[var(--faint)]">
                   {s.product}
                   {s.warnings > 0 && <span className="text-[var(--warn)]">, есть пропуски данных</span>}

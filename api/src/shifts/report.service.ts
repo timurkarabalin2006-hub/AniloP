@@ -236,7 +236,11 @@ export class ReportService {
 
   // ------------------------------------------------------------ сводка и вопросы
   async peers(shift: Shift) {
-    const same = (await this.shifts.all({ machineId: shift.machineId })).map((s) => compute(s).oee);
+    // средний OEE станка — только по сменам с полными данными
+    const same = (await this.shifts.all({ machineId: shift.machineId }))
+      .map((s) => compute(s))
+      .filter((r) => r.oee_defined)
+      .map((r) => r.oee);
     return same.length ? { avg_oee: same.reduce((a, b) => a + b, 0) / same.length, count: same.length } : null;
   }
 

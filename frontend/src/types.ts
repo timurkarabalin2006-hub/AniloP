@@ -27,6 +27,8 @@ export interface ShiftSummaryItem {
   date: string;
   source: string;
   oee: number;
+  /** false — данные неполные (потеря связи, ОТК не по всей смене): OEE смены не определён */
+  oee_defined?: boolean;
   availability: number;
   performance: number;
   quality: number;
@@ -136,6 +138,8 @@ export interface ShiftReport {
   no_signal_min: number;
   break_min: number;
   data_coverage: number;
+  /** почему OEE не определён; null — данные полные */
+  oee_note?: string | null;
   produced: number;
   rejected: number;
   good: number;
@@ -148,6 +152,8 @@ export interface ShiftReport {
   performance: number;
   quality: number;
   oee: number;
+  /** false — данные неполные (потеря связи, ОТК не по всей смене): OEE смены не определён */
+  oee_defined?: boolean;
   cycles_count: number;
   cycles_produced: number;
   slow_cycles: number;

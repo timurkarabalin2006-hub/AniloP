@@ -89,6 +89,8 @@ export interface ShiftListItem {
   date: string;
   source: string;
   oee: number;
+  /** false — данные неполные (потеря связи, ОТК не по всей смене): OEE смены не определён */
+  oee_defined: boolean;
   availability: number;
   performance: number;
   quality: number;

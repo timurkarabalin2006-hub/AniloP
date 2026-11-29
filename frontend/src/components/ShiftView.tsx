@@ -66,13 +66,25 @@ export function Scoreboard({ r }: { r: ShiftReport }) {
       </div>
       <div className={cell}>
         <div className="text-sm text-[var(--muted)]">OEE</div>
-        <div className="mt-1 text-4xl font-semibold tracking-tight num">
-          {p1(r.oee)}
-          <span className="ml-0.5 text-xl text-[var(--muted)]">%</span>
-        </div>
-        <div className="mt-1 text-xs text-[var(--faint)] num">
-          A {p1(r.availability)} · P {p1(r.performance)} · Q {p1(r.quality)}
-        </div>
+        {r.oee_defined === false ? (
+          // данные неполные: цифру не выдаём за OEE смены, показываем покрытие и справочное значение
+          <>
+            <div className="mt-1 text-2xl font-semibold tracking-tight text-[var(--warn)]">не определён</div>
+            <div className="mt-1 text-xs text-[var(--faint)] num" title={r.oee_note ?? undefined}>
+              данные за {p1(r.data_coverage)} % смены · справочно {p1(r.oee)} %
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mt-1 text-4xl font-semibold tracking-tight num">
+              {p1(r.oee)}
+              <span className="ml-0.5 text-xl text-[var(--muted)]">%</span>
+            </div>
+            <div className="mt-1 text-xs text-[var(--faint)] num">
+              A {p1(r.availability)} · P {p1(r.performance)} · Q {p1(r.quality)}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

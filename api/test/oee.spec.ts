@@ -49,6 +49,25 @@ describe("S01 — контрольные значения кейса", () => {
 });
 
 describe("остальные смены", () => {
+  test("S01: данные полные — OEE определён", () => {
+    const r = compute(S01);
+    expect(r.oee_defined).toBe(true);
+    expect(r.oee_note).toBeNull();
+  });
+
+  test("S10: потеря связи и ОТК по циклам — OEE смены не определён, покрытие 78 %", () => {
+    const r = compute([...SHIFTS.values()].find((s) => s.shiftId === "S10")!);
+    expect(r.oee_defined).toBe(false);
+    expect(r4(r.data_coverage)).toBe(0.7778);
+    expect(r.oee_note).toContain("нет связи 100 мин");
+    expect(r.oee_note).toContain("только по зарегистрированным циклам");
+  });
+
+  test("остальные смены S02–S09 с полными данными", () => {
+    const defined = [...SHIFTS.values()].filter((s) => s.shiftId !== "S10").map((s) => compute(s).oee_defined);
+    expect(defined.every(Boolean)).toBe(true);
+  });
+
   test("загружены S01–S10, у S10 есть потеря связи", () => {
     expect(SHIFTS.size).toBe(10);
     const s10 = compute([...SHIFTS.values()].find((s) => s.shiftId === "S10")!);
