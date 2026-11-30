@@ -5,6 +5,9 @@ set -e
 CONF=/tmp/mosquitto.conf
 cp /mosquitto/config/mosquitto.conf "$CONF"
 if [ -n "$MQTT_USER" ] && [ -n "$MQTT_PASS" ]; then
+  # после перезапуска контейнера (Stop/Start сервера) старый файл остаётся в /tmp,
+  # а mosquitto_passwd -c не перезаписывает существующий файл — удаляем его заранее
+  rm -f /tmp/passwd
   mosquitto_passwd -b -c /tmp/passwd "$MQTT_USER" "$MQTT_PASS"
   chown mosquitto:mosquitto /tmp/passwd 2>/dev/null || true
   chmod 0700 /tmp/passwd
