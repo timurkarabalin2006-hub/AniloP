@@ -33,6 +33,8 @@ export interface AuthMe {
   auth_required: boolean;
   /** можно ли зарегистрироваться самому (получите роль viewer) */
   registration_open: boolean;
+  /** роли, в которые можно переключиться без пароля (DEMO_ROLE_SWITCH); пусто — переключатель выключен */
+  demo_roles: Role[];
   user: AuthUser | null;
 }
 

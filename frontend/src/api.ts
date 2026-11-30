@@ -83,6 +83,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
+  /** Демо-вход в роль без пароля (работает, только если на сервере включён DEMO_ROLE_SWITCH) */
+  demoLogin: (role: string) =>
+    request<{ access_token: string; token_type: string; user: AuthUser }>("/api/auth/demo", {
+      method: "POST",
+      body: JSON.stringify({ role }),
+    }),
   register: (username: string, password: string, title: string) =>
     request<{ access_token: string; token_type: string; user: AuthUser }>("/api/auth/register", {
       method: "POST",

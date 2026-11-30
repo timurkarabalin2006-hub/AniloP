@@ -40,6 +40,14 @@ export class AuthController {
     return this.token(await this.auth.register(body?.username ?? "", body?.password ?? "", body?.title ?? "", ip));
   }
 
+  @Post("demo")
+  @Public()
+  @ApiOperation({ summary: "Демо: войти в роль без пароля (только если включён DEMO_ROLE_SWITCH)" })
+  @ApiBody({ schema: { type: "object", required: ["role"], properties: { role: { type: "string" as const } } } })
+  async demo(@Body() body: { role?: string }, @Ip() ip: string): Promise<LoginResponse> {
+    return this.token(await this.auth.demoLogin(body?.role ?? "", ip));
+  }
+
   @Get("me")
   @Public()
   @ApiOperation({ summary: "Кто вошёл, обязателен ли вход, открыта ли регистрация" })
@@ -54,6 +62,7 @@ export class AuthController {
       authenticated: user !== null,
       auth_required: this.auth.required,
       registration_open: this.auth.registrationOpen,
+      demo_roles: this.auth.demoRoles,
       user,
     };
   }
