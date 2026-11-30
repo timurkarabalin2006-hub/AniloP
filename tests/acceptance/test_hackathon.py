@@ -354,4 +354,4 @@ def test_7_3_launch_instructions_in_readme():
     """Сдача: работающий прототип, код и инструкция запуска."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "docker compose up --build" in readme
-    assert (ROOT / "docker-compose.yml").exists() and (ROOT / "deploy" / "ORACLE.md").exists()
+    assert (ROOT / "docker-compose.yml").exists() and (ROOT / "deploy" / "DEPLOY.md").exists()
