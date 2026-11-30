@@ -41,7 +41,13 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     } catch {
       // ignore non-json error body
     }
-    throw new Error(message);
+    if (res.status === 401 && token) {
+      // токен устарел или недействителен: убираем его, дальше приложение покажет окно входа
+      setToken(null);
+    }
+    const error = new Error(message) as Error & { status?: number };
+    error.status = res.status;
+    throw error;
   }
   return res.json() as Promise<T>;
 }

@@ -11,6 +11,8 @@ interface LiveMonitorProps {
   categories: string[];
   theme: string;
   onToast: (msg: string) => void;
+  /** может ли пользователь запускать эмулятор (мастер, начальник цеха, админ) */
+  canStart: boolean;
 }
 
 const STATE_LABELS: Record<string, string> = {
@@ -20,7 +22,7 @@ const STATE_LABELS: Record<string, string> = {
   NO_SIGNAL: "потери связи",
 };
 
-export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
+export function LiveMonitor({ shifts, categories, onToast, canStart }: LiveMonitorProps) {
   const shiftIds = Array.from(new Set(shifts.map((s) => s.shift_id)));
   const [selectedShift, setSelectedShift] = useState("S01");
   const [speed, setSpeed] = useState(120);
@@ -219,10 +221,16 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
         <button
           type="button"
           onClick={handleStart}
-          className="w-full rounded-md bg-[var(--text)] px-4 py-2.5 font-medium text-[var(--sheet)] hover:opacity-90"
+          disabled={!canStart}
+          className="w-full rounded-md bg-[var(--text)] px-4 py-2.5 font-medium text-[var(--sheet)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {runId ? "Запустить заново" : "Запустить станок"}
         </button>
+        {!canStart && (
+          <p className="text-xs text-[var(--faint)]">
+            Эмулятор запускает мастер, начальник цеха или администратор. Войдите под одной из этих ролей.
+          </p>
+        )}
         <div className="border-t border-[var(--border)] pt-5">
           <h2 className="font-semibold">Плата ESP32</h2>
           <p className="mt-1 text-[var(--muted)]">
@@ -253,7 +261,7 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
           <header className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight">Онлайн со станка</h1>
-              <p className="mt-1 text-sm text-[var(--muted)]">{subtitle || "Выберите смену и запустите эмулятор."}</p>
+              <p className="mt-1 text-sm text-[var(--muted)]">{subtitle || (canStart ? "Выберите смену и запустите эмулятор." : "Станок не запущен. Просмотр доступен после запуска мастером.")}</p>
             </div>
             <div className="text-right">
               <div className="text-4xl font-semibold tracking-tight num">{nowTime}</div>
