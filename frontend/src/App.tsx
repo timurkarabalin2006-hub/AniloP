@@ -129,7 +129,19 @@ export function App() {
   }, [loadShift]);
 
   useEffect(() => {
-    refreshAll().catch((err) => showToast(err instanceof Error ? err.message : "Ошибка загрузки"));
+    refreshAll().catch(async (err) => {
+      const status = (err as { status?: number }).status;
+      if (status === 401) {
+        // токен устарел (его уже убрали из хранилища): повторяем без него, откроется окно входа
+        try {
+          await refreshAll();
+          return;
+        } catch {
+          // упадёт ниже
+        }
+      }
+      showToast(err instanceof Error ? err.message : "Ошибка загрузки");
+    });
   }, [refreshAll, showToast]);
 
   const handleOpenStop = async (stopId: string) => {
@@ -207,7 +219,7 @@ export function App() {
     setToken(res.access_token);
     setUser(res.user);
     showToast(`Вы вошли: ${res.user.title}, ${ROLE_LABELS[res.user.role].toLowerCase()}`);
-    if (authRequired) await refreshAll();
+    await refreshAll();
   };
 
   const handleRegister = async (username: string, password: string, title: string) => {
@@ -215,7 +227,7 @@ export function App() {
     setToken(res.access_token);
     setUser(res.user);
     showToast("Вы зарегистрированы: доступен просмотр. Права мастера выдаёт администратор.");
-    if (authRequired) await refreshAll();
+    await refreshAll();
   };
 
   const handleLogout = () => {
@@ -257,7 +269,7 @@ export function App() {
         <UsersPage me={user} onToast={showToast} />
       ) : route === "dashboard" || route === "users" ? (
         <div className="grid min-h-[calc(100vh-49px)] grid-cols-[minmax(0,1fr)] lg:grid-cols-[248px_minmax(0,1fr)]">
-          <aside className="border-b border-[var(--border)] p-3 lg:sticky lg:top-[49px] lg:h-[calc(100vh-49px)] lg:overflow-y-auto lg:border-b-0 lg:border-r">
+          <aside className="min-w-0 border-b border-[var(--border)] p-3 lg:sticky lg:top-[49px] lg:h-[calc(100vh-49px)] lg:overflow-y-auto lg:border-b-0 lg:border-r">
             <ShiftRail shifts={shifts} selectedKey={selectedShiftKey} onSelect={loadShift} />
           </aside>
           <main className="min-w-0 px-4 py-7 md:px-10">
@@ -272,8 +284,18 @@ export function App() {
                     Повторить
                   </button>
                 </div>
+              ) : !report && authRequired && !user ? (
+                <div className="p-10 text-sm">
+                  <p className="text-[var(--muted)]">Чтобы увидеть смены, войдите в систему.</p>
+                  <button
+                    className="mt-3 rounded-md border border-[var(--border)] px-3 py-1.5 text-[var(--muted)] hover:text-[var(--text)]"
+                    onClick={() => setAuthOpen(true)}
+                  >
+                    Войти
+                  </button>
+                </div>
               ) : !report && shiftsLoaded && shifts.length === 0 ? (
-                <p className="p-10 text-sm text-[var(--muted)]">Смен нет. Загрузите данные (админ).</p>
+                <p className="p-10 text-sm text-[var(--muted)]">Смен пока нет. Обратитесь к администратору.</p>
               ) : (
                 <ShiftView
                   report={report}
@@ -289,7 +311,13 @@ export function App() {
           </main>
         </div>
       ) : (
-        <LiveMonitor shifts={shifts} categories={config?.categories ?? []} theme={theme} onToast={showToast} />
+        <LiveMonitor
+          shifts={shifts}
+          categories={config?.categories ?? []}
+          theme={theme}
+          onToast={showToast}
+          canStart={canEdit}
+        />
       )}
 
       <StopDrawer

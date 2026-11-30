@@ -303,7 +303,7 @@ export function StopDrawer({
                 </p>
               </div>
             ) : (
-              <p className="mt-3 text-sm text-[var(--muted)]">Режим просмотра: менять причины может только мастер.</p>
+              <p className="mt-3 text-sm text-[var(--muted)]">Режим просмотра. Причину подтверждает мастер смены, начальник цеха или администратор.</p>
             )}
           </div>
 

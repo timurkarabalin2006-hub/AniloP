@@ -265,7 +265,7 @@ export function ShiftView(p: Props) {
 
       <Scoreboard r={r} />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Section
           title="Смена по часам"
           meta={
