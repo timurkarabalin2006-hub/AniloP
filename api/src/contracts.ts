@@ -155,6 +155,23 @@ export interface LiveReport extends Omit<ShiftReport, "stops"> {
   minutes_by_reason: Record<string, number>;
 }
 
+/** Цикл живого станка с параметрами процесса. */
+export interface ProcessCycle {
+  cycle_no: number;
+  time: string;
+  duration_s: number;
+  produced: number;
+  /** брак по автоотбраковке; null — контроллер его не сообщает */
+  rejected: number | null;
+  params: Record<string, number>;
+}
+
+/** Параметры процесса живого станка: нормы от контроллера и последние циклы. */
+export interface LiveProcess {
+  norms: Record<string, number>;
+  recent: ProcessCycle[];
+}
+
 export type LiveState =
   | { run_id: string; ready: false; events: []; last_id: 0 }
   | {
@@ -166,6 +183,8 @@ export type LiveState =
       events: LiveEvent[];
       last_id: number;
       report: LiveReport;
+      /** есть, только если станок шлёт параметры процесса (плата ESP32, реальный контроллер) */
+      process?: LiveProcess;
     };
 
 /** Ошибка NestJS: { statusCode, message, error }. */

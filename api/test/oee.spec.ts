@@ -5,6 +5,8 @@ import { buildShift, LiveEvt } from "../src/domain/live";
 import { compute, minutesByReason } from "../src/domain/oee";
 import { toIso } from "../src/domain/time";
 import { Shift } from "../src/domain/types";
+import { liveProcess } from "../src/live/live.controller";
+import { numericParams } from "../src/mqtt/mqtt.bridge";
 
 const SHIFTS = loadAll(join(__dirname, "..", "..", "data", "kdr"));
 const S01 = SHIFTS.get("TPA-01/S01")!;
@@ -219,5 +221,79 @@ describe("подключённый станок (ESP32): время идёт п�
     const stop = compute(buildShift(events, clock).shift!).stops[0];
     expect(stop.minutes).toBe(2);
     expect(stop.message?.text).toBe("Цикл остановлен с панели");
+  });
+});
+
+describe("живой станок: брак по автоотбраковке и параметры процесса", () => {
+  const base = { machine_id: "TPA-01", shift_id: "ESP" };
+  const norms = { melt_c: 230, mold_c: 45, inj_bar: 1150, cushion_mm: 6 };
+  const cycle = (n: number, rejected: number, inj: number): LiveEvt => ({
+    ...base,
+    type: "cycle",
+    time: toIso(Date.parse("2026-11-29T18:34:00+05:00") + n * 30_000, 300),
+    cycle_no: n,
+    duration_s: 30,
+    produced: 2,
+    rejected,
+    params: { melt_c: 230.2, mold_c: 45.1, inj_bar: inj, cushion_mm: 6.01 },
+  });
+  const events: LiveEvt[] = [
+    {
+      ...base,
+      type: "shift_start",
+      time: "2026-11-29T18:34:00+05:00",
+      product: "Корпус",
+      start: "2026-11-29T18:34:00+05:00",
+      end: "2026-11-30T02:34:00+05:00",
+      planned_seconds: 28800,
+      ideal_cycle_s: 30,
+      active_cavities: 2,
+      target_good: 800,
+      breaks: [],
+      process_norms: norms,
+    },
+    { ...base, type: "state_start", time: "2026-11-29T18:34:00+05:00", record_id: "R1", state: "RUN" },
+    ...Array.from({ length: 10 }, (_, i) => cycle(i + 1, i >= 8 ? 1 : 0, i >= 8 ? 1040 : 1150)),
+  ];
+
+  test("без сводки ОТК качество считается по браку контроллера", () => {
+    const r = compute(buildShift(events).shift!);
+    expect(r.produced).toBe(20);
+    expect(r.rejected).toBe(2);
+    expect(r4(r.quality)).toBe(0.9);
+    expect(r.quality_scope).toBe("cycles_sensor");
+    expect(r.oee_defined).toBe(true);
+  });
+
+  test("сводка ОТК важнее датчиков", () => {
+    const withQc = [
+      ...events,
+      { ...base, type: "quality", time: "2026-11-29T18:40:00+05:00", produced: 20, rejected: 3 },
+    ];
+    const r = compute(buildShift(withQc).shift!);
+    expect(r.rejected).toBe(3);
+    expect(r.quality_scope).toBe("whole_shift");
+  });
+
+  test("онлайн-экран получает нормы и параметры последних циклов", () => {
+    const p = liveProcess(buildShift(events).shift!)!;
+    expect(p.norms).toEqual(norms);
+    expect(p.recent).toHaveLength(10);
+    expect(p.recent[9]).toMatchObject({ cycle_no: 10, rejected: 1, params: { inj_bar: 1040 } });
+  });
+
+  test("смена из CSV кейса параметров процесса не имеет", () => {
+    expect(liveProcess(S01)).toBeUndefined();
+    expect(compute(S01).quality_scope).toBe("whole_shift");
+  });
+
+  test("параметры из MQTT: только числа и допустимые ключи", () => {
+    expect(numericParams({ melt_c: "230.5", inj_bar: 1150, "bad key": 1, hack: "x", flag: true, z: null })).toEqual({
+      melt_c: 230.5,
+      inj_bar: 1150,
+    });
+    expect(numericParams("строка")).toBeUndefined();
+    expect(numericParams([1, 2])).toBeUndefined();
+    expect(numericParams({})).toBeUndefined();
   });
 });

@@ -7,9 +7,12 @@
  *
  * Топики:
  *   tpa/<станок>/status  online | offline        — offline публикует брокер по LWT, когда плата пропала
- *   tpa/<станок>/events  {"type":"hello","ideal_cycle_s":30,"cavities":2}  — первым сообщением после подключения
+ *   tpa/<станок>/events  {"type":"hello","ideal_cycle_s":30,"cavities":2,"norms":{"melt_c":230,...}}
+ *                          — первым сообщением после подключения; norms — нормы параметров процесса
  *                        {"type":"state","state":"RUN"|"STOP"}
- *                        {"type":"cycle","cycle_no":1,"duration_s":30.0,"produced":2}
+ *                        {"type":"cycle","cycle_no":1,"duration_s":30.0,"produced":2,
+ *                         "rejected":0,"params":{"melt_c":230.4,"mold_c":45.1,"inj_bar":1148,"cushion_mm":6.02}}
+ *                          — rejected (автоотбраковка) и params (параметры процесса) необязательны
  *                        {"type":"message","text":"Цикл остановлен с панели"}
  *
  * Каждое подключение станка после старта API — отдельный сеанс (run_id), как запуск эмулятора.
@@ -42,6 +45,20 @@ export const KAFKA_TOPIC = process.env.KAFKA_TOPIC ?? "tpa.events";
 
 /** Длина «смены» живого сеанса: 8 часов от подключения станка. */
 const SHIFT_MS = 8 * 3_600_000;
+
+/**
+ * Числовые параметры из сообщения станка: не больше 12, ключи — латиница, цифры и «_», значения — конечные числа.
+ * Всё остальное отбрасывается, чтобы кривое сообщение не попало в базу.
+ */
+export function numericParams(x: unknown): Record<string, number> | undefined {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>).slice(0, 12)) {
+    const n = Number(v);
+    if (/^[a-z0-9_]{1,24}$/.test(k) && typeof v !== "boolean" && v !== null && Number.isFinite(n)) out[k] = n;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 
 @Injectable()
 export class MqttBridge implements OnModuleInit, OnApplicationShutdown {
@@ -147,8 +164,11 @@ export class MqttBridge implements OnModuleInit, OnApplicationShutdown {
       cycle_no?: number;
       duration_s?: number;
       produced?: number;
+      rejected?: number;
+      params?: unknown;
       ideal_cycle_s?: number;
       cavities?: number;
+      norms?: unknown;
     };
     try {
       msg = JSON.parse(payload);
@@ -159,7 +179,11 @@ export class MqttBridge implements OnModuleInit, OnApplicationShutdown {
     // hello: плата сообщает свою норму цикла и число гнёзд — по ним считается производительность
     const hello =
       msg.type === "hello" && Number(msg.ideal_cycle_s) > 0
-        ? { idealCycleS: Number(msg.ideal_cycle_s), cavities: Math.max(1, Number(msg.cavities ?? 1)) }
+        ? {
+            idealCycleS: Number(msg.ideal_cycle_s),
+            cavities: Math.max(1, Number(msg.cavities ?? 1)),
+            norms: numericParams(msg.norms),
+          }
         : undefined;
     // если сеанс открывает цикл, станок работал уже весь этот цикл — сеанс начинается с его начала
     const since = msg.type === "cycle" ? receivedAt - Number(msg.duration_s ?? 0) * 1000 : receivedAt;
@@ -176,13 +200,19 @@ export class MqttBridge implements OnModuleInit, OnApplicationShutdown {
         await this.setState(s, "RUN", now - Number(msg.duration_s ?? 0) * 1000);
       }
       s.cycleNo += 1;
+      const produced = Number(msg.produced ?? 1);
+      const rejected = Number(msg.rejected);
+      const params = numericParams(msg.params);
       await this.save(s, [
         {
           type: "cycle",
           time: toIso(now, s.tz),
           cycle_no: s.cycleNo,
           duration_s: Number(msg.duration_s ?? 0),
-          produced: Number(msg.produced ?? 1),
+          produced,
+          // брак цикла не может быть больше выпуска цикла
+          ...(Number.isFinite(rejected) ? { rejected: Math.min(Math.max(0, Math.trunc(rejected)), produced) } : {}),
+          ...(params ? { params } : {}),
         },
       ]);
     } else if (msg.type === "message" && msg.text) {
@@ -220,7 +250,7 @@ export class MqttBridge implements OnModuleInit, OnApplicationShutdown {
    */
   private async session(
     machineId: string,
-    hello?: { idealCycleS: number; cavities: number },
+    hello?: { idealCycleS: number; cavities: number; norms?: Record<string, number> },
     since = Date.now(),
   ): Promise<Session> {
     const existing = this.sessions.get(machineId);
@@ -259,6 +289,7 @@ export class MqttBridge implements OnModuleInit, OnApplicationShutdown {
         active_cavities: cavities,
         target_good: targetGood,
         breaks: [],
+        ...(hello?.norms ? { process_norms: hello.norms } : {}),
       },
     ]);
     this.log.log(`станок: новый сеанс ${s.runId}`);

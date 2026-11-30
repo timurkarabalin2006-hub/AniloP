@@ -51,6 +51,7 @@ export function buildShift(
         produced: null,
         rejected: null,
         source: "live",
+        processNorms: ev.process_norms ?? undefined,
       };
       continue;
     }
@@ -76,6 +77,8 @@ export function buildShift(
           end: t,
           durationS: Number(ev.duration_s),
           produced: Math.trunc(ev.produced),
+          ...(ev.rejected !== undefined ? { rejected: Math.trunc(ev.rejected) } : {}),
+          ...(ev.params ? { params: ev.params } : {}),
         });
         break;
       case "message":

@@ -167,7 +167,14 @@ export function compute(s: Shift): ShiftReport {
 
   const cycProd = s.cycles.reduce((a, c) => a + c.produced, 0);
   let produced: number, rejected: number, scope: string;
-  if (s.produced === null) {
+  // брак по автоотбраковке контроллера (живой станок); в CSV кейса у циклов его нет
+  const sensorRejected = s.cycles.some((c) => c.rejected !== undefined)
+    ? s.cycles.reduce((a, c) => a + (c.rejected ?? 0), 0)
+    : null;
+  if (s.produced === null && sensorRejected !== null) {
+    [produced, rejected, scope] = [cycProd, sensorRejected, "cycles_sensor"];
+    warnings.push("Брак — по автоотбраковке контроллера; итог уточнит сводка ОТК.");
+  } else if (s.produced === null) {
     [produced, rejected, scope] = [cycProd, 0, "cycles_only"];
     warnings.push("Нет сводки ОТК: выпуск взят по циклам, брак неизвестен.");
   } else {

@@ -14,9 +14,11 @@ import { Public, Roles } from "../auth/access.guard";
 import { EDITORS } from "../auth/roles";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { randomBytes } from "crypto";
-import type { LiveState, LiveStop, Prediction } from "../contracts";
+import type { LiveProcess, LiveState, LiveStop, Prediction } from "../contracts";
 import { buildShift, LiveEvt } from "../domain/live";
 import { compute, minutesByReason } from "../domain/oee";
+import { toIso } from "../domain/time";
+import type { Shift } from "../domain/types";
 import { MlClient } from "../ml/ml.client";
 import { MqttBridge } from "../mqtt/mqtt.bridge";
 import { PrismaService } from "../prisma.service";
@@ -119,6 +121,7 @@ export class LiveController {
       stops.push({ ...st, model, final_category: st.message || st.note ? model.category : "не определено" });
     }
     const fresh = events.filter((e) => e.id > after && e.type !== "cycle");
+    const processInfo = liveProcess(shift);
     return {
       run_id: runId,
       ready: true,
@@ -128,6 +131,24 @@ export class LiveController {
       events: fresh.slice(-50),
       last_id: events[events.length - 1].id,
       report: { ...r, stops, minutes_by_reason: minutesByReason(stops) },
+      ...(processInfo ? { process: processInfo } : {}),
     };
   }
+}
+
+/** Параметры процесса для онлайн-экрана: нормы контроллера и последние 40 циклов; нет параметров — undefined. */
+export function liveProcess(shift: Shift): LiveProcess | undefined {
+  const withParams = shift.cycles.filter((c) => c.params);
+  if (!withParams.length && !shift.processNorms) return undefined;
+  return {
+    norms: shift.processNorms ?? {},
+    recent: withParams.slice(-40).map((c) => ({
+      cycle_no: c.cycleNo,
+      time: toIso(c.end, shift.tz),
+      duration_s: c.durationS,
+      produced: c.produced,
+      rejected: c.rejected ?? null,
+      params: c.params ?? {},
+    })),
+  };
 }

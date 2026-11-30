@@ -28,6 +28,10 @@ export interface Cycle {
   end: number;
   durationS: number;
   produced: number;
+  /** брак цикла по автоотбраковке контроллера; в CSV кейса его нет */
+  rejected?: number;
+  /** параметры процесса на цикле: температуры, давление, подушка */
+  params?: Record<string, number>;
 }
 
 export interface Shift {
@@ -50,6 +54,8 @@ export interface Shift {
   produced: number | null;
   rejected: number | null;
   source: string;
+  /** нормы параметров процесса от контроллера (hello платы); только у живого станка */
+  processNorms?: Record<string, number>;
 }
 
 export const shiftKey = (s: { machineId: string; shiftId: string }) => `${s.machineId}/${s.shiftId}`;

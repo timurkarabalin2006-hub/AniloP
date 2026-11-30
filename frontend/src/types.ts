@@ -210,6 +210,10 @@ export interface LiveDevice {
   online: boolean;
 }
 
+/** Параметры процесса живого станка — тип из контракта API. */
+export type { LiveProcess, ProcessCycle } from "../../api/src/contracts";
+import type { LiveProcess } from "../../api/src/contracts";
+
 export interface LiveStateResponse {
   run_id: string;
   ready: boolean;
@@ -219,4 +223,6 @@ export interface LiveStateResponse {
   events: LiveEvent[];
   last_id: number;
   report?: ShiftReport;
+  /** есть, если станок шлёт параметры процесса (плата ESP32, реальный контроллер) */
+  process?: LiveProcess;
 }

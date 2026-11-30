@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import type { LiveDevice, LiveEvent, ShiftReport, ShiftSummaryItem } from "../types";
+import type { LiveDevice, LiveEvent, LiveProcess, ShiftReport, ShiftSummaryItem } from "../types";
 import { hm, nf, p1, reasonColor } from "../utils/format";
+import { ProcessPanel } from "./ProcessPanel";
 import { ShiftTimeline, TimelineLegend } from "./ShiftTimeline";
 import { Section } from "./ShiftView";
 
@@ -29,6 +30,8 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
   const [eventCount, setEventCount] = useState(0);
   const [events, setEvents] = useState<LiveEvent[]>([]);
   const [report, setReport] = useState<ShiftReport | null>(null);
+  /** параметры процесса и брак по циклам — если станок их шлёт */
+  const [process, setProcess] = useState<LiveProcess | null>(null);
   const [subtitle, setSubtitle] = useState("");
   const [bounds, setBounds] = useState<{ start: string; end: string } | undefined>(undefined);
   /** Подключённый по MQTT станок; null — работает эмулятор */
@@ -63,6 +66,7 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
       if (data.now) setNowTime(data.now.slice(11, 16));
       if (typeof data.event_count === "number") setEventCount(data.event_count);
       setReport(data.report);
+      setProcess(data.process ?? null);
 
       if (data.finished) {
         setFinished(true);
@@ -83,6 +87,7 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
     boundsRef.current = null;
     setEvents([]);
     setReport(null);
+    setProcess(null);
     setFinished(false);
     setNowTime("--:--");
     setEventCount(0);
@@ -162,6 +167,9 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
         : null
       : null;
 
+  // брак известен сразу: станок сообщает автоотбраковку по каждому циклу
+  const sensorScrap = report?.quality_scope === "cycles_sensor";
+
   const status = device
     ? device.online
       ? `Станок ${device.machine_id} на связи`
@@ -218,8 +226,9 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
         <div className="border-t border-[var(--border)] pt-5">
           <h2 className="font-semibold">Плата ESP32</h2>
           <p className="mt-1 text-[var(--muted)]">
-            Изображает контроллер станка: кнопка BOOT — пуск и остановка, светодиод — состояние. Если плату отключить,
-            система фиксирует потерю связи.
+            Живой станок: циклы с разбросом, параметры процесса, брак по каждому циклу и остановки по сценариям
+            (поломка, сырьё, переналадка). Кнопка BOOT — пуск и остановка. Если плату отключить, система фиксирует
+            потерю связи.
           </p>
           <button
             type="button"
@@ -270,7 +279,11 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
           <div className="panel grid grid-cols-2 overflow-hidden md:grid-cols-5 md:divide-x md:divide-[var(--border)]">
             {(
               [
-                ["Выпущено по циклам", report ? nf(report.cycles_produced, 0) : "0", "брак — после ОТК"],
+                [
+                  "Выпущено по циклам",
+                  report ? nf(report.cycles_produced, 0) : "0",
+                  sensorScrap ? `брак ${nf(report?.rejected ?? 0, 0)} шт по датчикам` : "брак — после ОТК",
+                ],
                 ["OEE сейчас", report ? `${p1(report.oee)} %` : "—", "с каждым событием"],
                 [
                   "Доступность",
@@ -280,8 +293,12 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
                 ["Производительность", report ? `${p1(report.performance)} %` : "—", "к идеальному циклу"],
                 [
                   "Качество",
-                  report && finished ? `${p1(report.quality)} %` : "—",
-                  report && finished ? `брак ${nf(report.rejected, 0)} шт` : "после ОТК",
+                  report && (finished || sensorScrap) ? `${p1(report.quality)} %` : "—",
+                  report && finished
+                    ? `брак ${nf(report.rejected, 0)} шт`
+                    : sensorScrap
+                      ? "по автоотбраковке"
+                      : "после ОТК",
                 ],
               ] as [string, string, string][]
             ).map(([k, v, h]) => (
@@ -303,6 +320,15 @@ export function LiveMonitor({ shifts, categories, onToast }: LiveMonitorProps) {
               <TimelineLegend categories={categories} />
             </div>
           </Section>
+
+          {process && (
+            <Section
+              title="Параметры процесса"
+              meta={`последние ${process.recent.length} циклов, обновляется с каждым циклом`}
+            >
+              <ProcessPanel process={process} />
+            </Section>
+          )}
 
           <div className="grid gap-8 lg:grid-cols-[1fr_1fr]">
             <Section title="Остановки" meta="причину ИИ ставит сразу, как приходит запись">
