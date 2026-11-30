@@ -18,3 +18,11 @@ firmware/tpa_esp32/config.h
 firmware/**/build/
 bridge/node_modules/
 bridge/dist/
+
+# демо-запись и сессии (не коммитить)
+demo/
+raw*/
+*.webm
+*.mp4
+state.json
+*.patch

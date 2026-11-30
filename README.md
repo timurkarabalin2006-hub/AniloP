@@ -63,15 +63,25 @@
 | Импорт CSV/zip, Excel-отчёт | csv-parse, ExcelJS | `api/src/domain/csv.ts`, `api/src/reports` |
 | Machine Learning | CatBoost (+ наивный Байес в ансамбле) | `backend/ml_catboost.py`, `backend/classifier.py` |
 | Explainable AI | SHAP | `backend/ml_catboost.py` |
-| Визуализация | Apache ECharts | `frontend/src/components/ChartsSection.tsx` |
+| Визуализация | Apache ECharts | `frontend/src/components/LossChart.tsx` |
 | Формирование PDF | Playwright (Chromium) | `api/src/reports/report.render.ts` |
-| Авторизация | JWT, две роли (RBAC) | `api/src/auth` |
+| Авторизация | JWT, роли admin / manager / master / viewer (RBAC) | `api/src/auth` |
 | Документация API | Swagger / OpenAPI | `/docs` |
 | Брокер устройств | MQTT (Mosquitto), LWT для потери связи | `mosquitto/`, `docker-compose.yml` |
 | Поток событий | Kafka (KRaft) + Kafka UI, мост MQTT → Kafka на TypeScript | `bridge/`, `api/src/mqtt/mqtt.bridge.ts` |
 | Железо | ESP32-S3: кнопка — пуск/остановка, светодиод — состояние | `firmware/tpa_esp32` |
 | Развёртывание | Docker, Docker Compose | `api/Dockerfile`, `Dockerfile.ml`, `bridge/Dockerfile`, `docker-compose.yml` |
 | Единый стиль кода | Prettier, ruff, EditorConfig | `.prettierrc.json`, `pyproject.toml`, `.editorconfig` |
+
+## Почему такой стек
+
+**PostgreSQL.** Данные смены — это связанные таблицы (смена → состояния, сообщения, заметки, циклы), а решения мастера и история их изменений должны храниться надёжно и без потерь при повторном импорте. Нужны транзакции, внешние ключи, каскадное удаление и JSON для кэша вывода ИИ — всё это есть в PostgreSQL. Это стандартная СУБД, которую легко развернуть на заводском сервере и подключить к 1С или BI.
+
+**Prisma (ORM).** Схема описана одним читаемым файлом (`api/prisma/schema.prisma`) и даёт типобезопасные запросы в TypeScript: ошибка в названии поля ловится при сборке, а не у мастера на смене. Та же схема создаёт таблицы (`prisma db push`), поэтому развёртывание сводится к `docker compose up`.
+
+**TypeScript на всём продукте** (NestJS + React): один язык для API и интерфейса, типы ответов описаны один раз в `api/src/contracts.ts`. **Python** оставлен только для ИИ (CatBoost и SHAP существуют лишь там).
+
+**Схема БД: [`docs/DB_SCHEMA.md`](docs/DB_SCHEMA.md)** — таблицы, поля, связи и то, из каких таблиц считается каждый показатель.
 
 ## Контрольный пример S01 (проверяется тестами)
 
@@ -190,11 +200,11 @@ python -m backend.evaluate
 
 | Модель | Верно из 28 |
 |---|---|
-| Наивный Байес | 27 (96 %) |
-| CatBoost | 19 (68 %) |
-| Ансамбль CatBoost + Байес (рабочая) | 27 (96 %) |
+| Наивный Байес | 28 (100 %) |
+| CatBoost | 18 (64 %) |
+| Ансамбль CatBoost + Байес (рабочая) | 28 (100 %) |
 
-Обучающая выборка — 110 фраз с типичной лексикой цеха (поломки узлов, смена цвета и формы, нет красителя, отключение электричества). Заметки мастера в проверочном наборе не пересекаются с обучающими, но часть сообщений станка (19 из 28) формулируется так же, как в обучающей выборке, поэтому цифра 27/28 оптимистична: на совсем новых формулировках ожидаемая точность ниже — около 80–90 %. Спорные случаи система помечает «требует проверки», и решение принимает мастер.
+Обучающая выборка — 116 фраз с типичной лексикой цеха (поломки узлов, смена цвета и формы, нет красителя, отключение электричества). Заметки мастера в проверочном наборе не пересекаются с обучающими, но часть сообщений станка (19 из 28) формулируется так же, как в обучающей выборке, поэтому цифра 28/28 оптимистична: на совсем новых формулировках ожидаемая точность ниже — около 80–90 %. Спорные случаи система помечает «требует проверки», и решение принимает мастер.
 Все 20 остановок из данных кейса (S01–S10) размечаются верно, все 3 противоречия найдены.
 
 ## Формулы
@@ -207,16 +217,36 @@ python -m backend.evaluate
 
 ## Структура
 ```
-api/       NestJS: src/domain (CSV, расчёт OEE, почасовой лист, онлайн-смена), src/shifts (отчёт, решения мастера),
-           src/auth (JWT, роли), src/reports (HTML, PDF, Excel), src/import, src/live, src/contracts.ts (типы API),
-           prisma/schema.prisma (модель данных), test/ (Jest)
-backend/   ML-сервис: ml_service.py (HTTP), classifier.py (причины + основание вывода), ml_catboost.py (CatBoost + SHAP),
-           assistant.py (сводка смены), evaluate.py (проверка точности),
-           data_loader.py (CSV для эмулятора)
-emulator/  tpa_emulator.py — эмулятор ТПА
-frontend/  React + TypeScript + Tailwind + ECharts (src/), собранная версия в dist/
-data/kdr/  данные кейса (basic/S01, advanced S02–S10), train_reasons.csv — обучающая выборка
-tests/     ИИ и ML-сервис (pytest); scripts_smoke.py — сквозная проверка сценария кейса
+api/             NestJS API (TypeScript)
+  prisma/          schema.prisma — модель данных (схема описана в docs/DB_SCHEMA.md)
+  src/domain/      расчёт: oee.ts (OEE, доступность, производительность, качество), losses.ts (потери),
+                   csv.ts (разбор CSV кейса), live.ts (онлайн-смена), time.ts, types.ts
+  src/shifts/      отчёт смены и решения мастера (report.service.ts, shift.repository.ts, контроллер)
+  src/auth/        вход, JWT, роли (admin / manager / master / viewer)
+  src/reports/     PDF (Playwright) и Excel (ExcelJS)
+  src/import/      загрузка CSV / zip
+  src/live/        приём событий станка и эмулятора
+  src/mqtt/        чтение MQTT / Kafka
+  src/ml/          клиент ML-сервиса
+  src/contracts.ts типы ответов API (общие для API и интерфейса)
+  test/            тесты Jest
+backend/         ML-сервис (Python, FastAPI): ml_service.py (HTTP), classifier.py (причины и основание вывода),
+                 ml_catboost.py (CatBoost + SHAP), assistant.py (сводка смены), evaluate.py (проверка точности),
+                 data_loader.py (CSV для эмулятора)
+frontend/        интерфейс (React 19 + Vite + Tailwind + ECharts)
+  src/App.tsx      каркас, вход, переключение вкладок
+  src/components/  ShiftView (табло и отчёт смены), StopDrawer (карточка остановки), LiveMonitor (онлайн),
+                   HourlySheet, ShiftTimeline, LossChart, AiNotes, ShiftRail, AuthModal, UsersPage
+  src/api.ts       запросы к API
+emulator/        tpa_emulator.py — эмулятор станка
+bridge/          мост MQTT → Kafka
+firmware/        прошивка ESP32-S3
+mosquitto/       конфигурация MQTT-брокера
+deploy/          скрипты и инструкция развёртывания на сервере
+data/kdr/        данные кейса (basic/S01, advanced S02–S10), train_reasons.csv — обучающая выборка
+tests/           тесты ИИ и ML-сервиса (pytest); scripts_smoke.py — сквозная проверка сценария кейса
+docs/            DB_SCHEMA.md — схема базы данных
+AGENTS.md        правила для ИИ-агентов, работающих с репозиторием
 ```
 
 ## API (кратко)
@@ -240,7 +270,7 @@ tests/     ИИ и ML-сервис (pytest); scripts_smoke.py — сквозна
 Полная интерактивная документация: `/docs` (Swagger).
 
 ## Готовность к пилоту
-**Развёртывание.** Один сервер (настроено под 1 OCPU и 6 ГБ памяти) или ноутбук в цеху: `docker compose up --build` поднимает интерфейс с API, ML-сервис, PostgreSQL, MQTT и Kafka. Для сервера есть скрипт `deploy/setup.sh`: он создаёт `.env` со случайными паролями и включает обязательный вход. Все сервисы перезапускаются сами после перезагрузки. Интернет в цеху не нужен: модель и шрифты лежат локально.
+**Развёртывание.** Один сервер (проверено на 1–2 vCPU и 6 ГБ памяти) или ноутбук в цеху: `docker compose up --build` поднимает интерфейс с API, ML-сервис, PostgreSQL, MQTT и Kafka. Для сервера есть скрипт `deploy/setup.sh`: он создаёт `.env` со случайными паролями и включает обязательный вход. Все сервисы перезапускаются сами после перезагрузки. Интернет в цеху не нужен: модель и шрифты лежат локально.
 
 **Перенос существующих данных.** Журналы прошлых смен загружаются в формате CSV из кейса (файлы `shifts`, `states`, `messages`, `notes`, `quality`, `cycles`, можно zip) — кнопкой «Загрузить данные» или `POST /api/import`. Выгрузку из 1С:ERP или из системы сбора сигналов достаточно привести к этим колонкам. Бумажный журнал мастера переносится в `notes.csv`: время начала, время конца, текст.
 
@@ -260,7 +290,12 @@ tests/     ИИ и ML-сервис (pytest); scripts_smoke.py — сквозна
 
 - **Безопасность**: пароли и закрытые данные в репозиторий не попадают (`.env`, `*.db` в `.gitignore`), пароли хранятся хешем scrypt.
 - **Роли**: мастер правит причины, начальник цеха и руководство смотрят, администратор управляет пользователями и загрузкой (JWT).
-- **Ограничения**: стартовая обучающая выборка у модели небольшая (110 фраз). Модель дообучается на решениях мастеров, а спорные остановки система честно помечает «требует проверки».
+- **Ограничения**: стартовая обучающая выборка у модели небольшая (116 фраз). Модель дообучается на решениях мастеров, а спорные остановки система честно помечает «требует проверки».
+
+## Вход для жюри и демо-переключатель ролей
+Роли: `admin`, `manager`, `master`, `viewer` (см. `api/src/auth/roles.ts`). Обычный вход — по логину и паролю, пароли создаёт `deploy/setup.sh` и пишет в `.env` на сервере.
+
+Для демо-стенда есть переключатель ролей без пароля: в `.env` задайте `DEMO_ROLE_SWITCH=1` (мастер, начальник цеха, просмотр) или `DEMO_ROLE_SWITCH=all` (ещё и администратор) и перезапустите API: `docker compose up -d --build`. Кнопки появятся на экране входа и в верхней панели. По умолчанию переключатель выключен: включённый, он даёт права любому посетителю сайта, поэтому после оценки верните `DEMO_ROLE_SWITCH=` пустым.
 
 ## Команда
 Anilop — капитан Тимур Карабалин.
