@@ -56,13 +56,23 @@
 | Explainable AI | SHAP | `backend/ml_catboost.py` |
 | Визуализация | Apache ECharts | `frontend/src/components/ChartsSection.tsx` |
 | Формирование PDF | Playwright (Chromium) | `api/src/reports/report.render.ts` |
-| Авторизация | JWT, две роли (RBAC) | `api/src/auth` |
+| Авторизация | JWT, роли admin / manager / master / viewer (RBAC) | `api/src/auth` |
 | Документация API | Swagger / OpenAPI | `/docs` |
 | Брокер устройств | MQTT (Mosquitto), LWT для потери связи | `mosquitto/`, `docker-compose.yml` |
 | Поток событий | Kafka (KRaft) + Kafka UI, мост MQTT → Kafka на TypeScript | `bridge/`, `api/src/mqtt/mqtt.bridge.ts` |
 | Железо | ESP32-S3: кнопка — пуск/остановка, светодиод — состояние | `firmware/tpa_esp32` |
 | Развёртывание | Docker, Docker Compose | `api/Dockerfile`, `Dockerfile.ml`, `bridge/Dockerfile`, `docker-compose.yml` |
 | Единый стиль кода | Prettier, ruff, EditorConfig | `.prettierrc.json`, `pyproject.toml`, `.editorconfig` |
+
+## Почему такой стек
+
+**PostgreSQL.** Данные смены — это связанные таблицы (смена → состояния, сообщения, заметки, циклы), а решения мастера и история их изменений должны храниться надёжно и без потерь при повторном импорте. Нужны транзакции, внешние ключи, каскадное удаление и JSON для кэша вывода ИИ — всё это есть в PostgreSQL. Это стандартная СУБД, которую легко развернуть на заводском сервере и подключить к 1С или BI.
+
+**Prisma (ORM).** Схема описана одним читаемым файлом (`api/prisma/schema.prisma`) и даёт типобезопасные запросы в TypeScript: ошибка в названии поля ловится при сборке, а не у мастера на смене. Та же схема создаёт таблицы (`prisma db push`), поэтому развёртывание сводится к `docker compose up`.
+
+**TypeScript на всём продукте** (NestJS + React): один язык для API и интерфейса, типы ответов описаны один раз в `api/src/contracts.ts`. **Python** оставлен только для ИИ (CatBoost и SHAP существуют лишь там).
+
+**Схема БД: [`docs/DB_SCHEMA.md`](docs/DB_SCHEMA.md)** — таблицы, поля, связи и то, из каких таблиц считается каждый показатель.
 
 ## Контрольный пример S01 (проверяется тестами)
 
@@ -198,16 +208,36 @@ python -m backend.evaluate
 
 ## Структура
 ```
-api/       NestJS: src/domain (CSV, расчёт OEE, почасовой лист, онлайн-смена), src/shifts (отчёт, решения мастера),
-           src/auth (JWT, роли), src/reports (HTML, PDF, Excel), src/import, src/live, src/contracts.ts (типы API),
-           prisma/schema.prisma (модель данных), test/ (Jest)
-backend/   ML-сервис: ml_service.py (HTTP), classifier.py (причины + основание вывода), ml_catboost.py (CatBoost + SHAP),
-           assistant.py (сводка смены), evaluate.py (проверка точности),
-           data_loader.py (CSV для эмулятора)
-emulator/  tpa_emulator.py — эмулятор ТПА
-frontend/  React + TypeScript + Tailwind + ECharts (src/), собранная версия в dist/
-data/kdr/  данные кейса (basic/S01, advanced S02–S10), train_reasons.csv — обучающая выборка
-tests/     ИИ и ML-сервис (pytest); scripts_smoke.py — сквозная проверка сценария кейса
+api/             NestJS API (TypeScript)
+  prisma/          schema.prisma — модель данных (схема описана в docs/DB_SCHEMA.md)
+  src/domain/      расчёт: oee.ts (OEE, доступность, производительность, качество), losses.ts (потери),
+                   csv.ts (разбор CSV кейса), live.ts (онлайн-смена), time.ts, types.ts
+  src/shifts/      отчёт смены и решения мастера (report.service.ts, shift.repository.ts, контроллер)
+  src/auth/        вход, JWT, роли (admin / manager / master / viewer)
+  src/reports/     PDF (Playwright) и Excel (ExcelJS)
+  src/import/      загрузка CSV / zip
+  src/live/        приём событий станка и эмулятора
+  src/mqtt/        чтение MQTT / Kafka
+  src/ml/          клиент ML-сервиса
+  src/contracts.ts типы ответов API (общие для API и интерфейса)
+  test/            тесты Jest
+backend/         ML-сервис (Python, FastAPI): ml_service.py (HTTP), classifier.py (причины и основание вывода),
+                 ml_catboost.py (CatBoost + SHAP), assistant.py (сводка смены), evaluate.py (проверка точности),
+                 data_loader.py (CSV для эмулятора)
+frontend/        интерфейс (React 19 + Vite + Tailwind + ECharts)
+  src/App.tsx      каркас, вход, переключение вкладок
+  src/components/  ShiftView (табло и отчёт смены), StopDrawer (карточка остановки), LiveMonitor (онлайн),
+                   HourlySheet, ShiftTimeline, LossChart, AiNotes, ShiftRail, AuthModal, UsersPage
+  src/api.ts       запросы к API
+emulator/        tpa_emulator.py — эмулятор станка
+bridge/          мост MQTT → Kafka
+firmware/        прошивка ESP32-S3
+mosquitto/       конфигурация MQTT-брокера
+deploy/          скрипты и инструкция развёртывания на сервере
+data/kdr/        данные кейса (basic/S01, advanced S02–S10), train_reasons.csv — обучающая выборка
+tests/           тесты ИИ и ML-сервиса (pytest); scripts_smoke.py — сквозная проверка сценария кейса
+docs/            DB_SCHEMA.md — схема базы данных
+AGENTS.md        правила для ИИ-агентов, работающих с репозиторием
 ```
 
 ## API (кратко)
