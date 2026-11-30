@@ -9,7 +9,15 @@ import { ShiftView } from "./components/ShiftView";
 import { TopBar } from "./components/TopBar";
 import { StopDrawer } from "./components/StopDrawer";
 import { canEditRole, ROLE_LABELS } from "./types";
-import type { AuthUser, ConfigResponse, ShiftAiSummary, ShiftReport, ShiftSummaryItem, StopDecision } from "./types";
+import type {
+  AuthUser,
+  ConfigResponse,
+  Role,
+  ShiftAiSummary,
+  ShiftReport,
+  ShiftSummaryItem,
+  StopDecision,
+} from "./types";
 
 /** Раздел по адресу страницы: / — разбор смены, /live — онлайн, /users — пользователи. */
 const routeFromPath = (path: string): Route => (path === "/live" ? "live" : path === "/users" ? "users" : "dashboard");
@@ -34,6 +42,7 @@ export function App() {
   /** AUTH_REQUIRED на сервере: без входа данные не показываются */
   const [authRequired, setAuthRequired] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(true);
+  const [demoRoles, setDemoRoles] = useState<Role[]>([]);
 
   const [shifts, setShifts] = useState<ShiftSummaryItem[]>([]);
   const [selectedShiftKey, setSelectedShiftKey] = useState("");
@@ -112,6 +121,7 @@ export function App() {
     setUser(me.user);
     setAuthRequired(me.auth_required);
     setRegistrationOpen(me.registration_open);
+    setDemoRoles(me.demo_roles ?? []);
     if (me.auth_required && !me.user) {
       // вход обязателен: сначала войти, данные — после
       setAuthOpen(true);
@@ -222,6 +232,20 @@ export function App() {
     await refreshAll();
   };
 
+  /** Переключатель ролей для жюри: вход в роль без пароля, если он включён на сервере. */
+  const handleDemoRole = async (role: Role) => {
+    try {
+      const res = await api.demoLogin(role);
+      setToken(res.access_token);
+      setUser(res.user);
+      setAuthOpen(false);
+      showToast(`Роль: ${ROLE_LABELS[res.user.role].toLowerCase()}`);
+      await refreshAll();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Не удалось переключить роль");
+    }
+  };
+
   const handleRegister = async (username: string, password: string, title: string) => {
     const res = await api.register(username, password, title);
     setToken(res.access_token);
@@ -263,6 +287,8 @@ export function App() {
         onOpenAuth={() => setAuthOpen(true)}
         onLogout={handleLogout}
         authRequired={authRequired}
+        demoRoles={demoRoles}
+        onDemoRole={handleDemoRole}
       />
 
       {route === "users" && user?.role === "admin" ? (
@@ -342,6 +368,8 @@ export function App() {
         onLogin={handleLogin}
         onRegister={handleRegister}
         notice={authNotice}
+        demoRoles={demoRoles}
+        onDemoRole={handleDemoRole}
       />
 
       {toast && (

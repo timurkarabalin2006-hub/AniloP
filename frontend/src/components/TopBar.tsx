@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { Moon, Sun } from "lucide-react";
-import type { AuthUser, ConfigResponse } from "../types";
+import type { AuthUser, ConfigResponse, Role } from "../types";
 import { ROLE_LABELS } from "../types";
 
 export type Route = "dashboard" | "live" | "users";
@@ -18,6 +18,9 @@ interface Props {
   onOpenAuth: () => void;
   onLogout: () => void;
   authRequired: boolean;
+  /** роли для быстрого переключения без пароля (демо для жюри); пусто — переключателя нет */
+  demoRoles: Role[];
+  onDemoRole: (role: Role) => void;
 }
 
 export function TopBar(p: Props) {
@@ -84,6 +87,25 @@ export function TopBar(p: Props) {
           >
             {p.theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
+          {p.demoRoles.length > 0 && (
+            <span
+              className="flex items-center gap-1 rounded-md border border-[var(--border)] p-0.5"
+              role="group"
+              aria-label="Переключатель ролей (демо)"
+            >
+              {p.demoRoles.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => p.onDemoRole(r)}
+                  aria-pressed={p.user?.role === r}
+                  className={`rounded px-2 py-1 text-xs ${p.user?.role === r ? "bg-[var(--text)] text-[var(--sheet)]" : "text-[var(--muted)] hover:text-[var(--text)]"}`}
+                >
+                  {ROLE_LABELS[r]}
+                </button>
+              ))}
+            </span>
+          )}
           {p.user ? (
             <span className="flex items-center gap-3">
               <span>

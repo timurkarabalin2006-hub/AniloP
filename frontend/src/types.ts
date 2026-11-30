@@ -16,6 +16,7 @@ export interface AuthMeResponse {
   authenticated: boolean;
   auth_required: boolean;
   registration_open: boolean;
+  demo_roles?: Role[];
   user: AuthUser | null;
 }
 

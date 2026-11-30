@@ -68,6 +68,44 @@ export class AuthService implements OnApplicationBootstrap {
     return !["0", "false", "no"].includes((process.env.REGISTRATION_OPEN ?? "true").toLowerCase());
   }
 
+  /**
+   * Демо-переключатель ролей для жюри: роли, в которые можно войти без пароля. DEMO_ROLE_SWITCH:
+   * пусто / 0 — выключен (по умолчанию); 1 — мастер, начальник цеха, просмотр; all — ещё и администратор;
+   * или список через запятую, например "master,admin".
+   * Включайте только на демо-стенде: любой, кто открыл сайт, получает эти права.
+   */
+  get demoRoles(): Role[] {
+    const raw = (process.env.DEMO_ROLE_SWITCH ?? "").trim().toLowerCase();
+    if (!raw || ["0", "false", "no"].includes(raw)) return [];
+    if (["1", "true", "yes"].includes(raw)) return ["master", "manager", "viewer"];
+    if (raw === "all") return ["master", "manager", "admin", "viewer"];
+    return raw
+      .split(",")
+      .map((r) => r.trim())
+      .filter(isRole);
+  }
+
+  /** Вход в демо-роль без пароля: служебный пользователь demo-<роль> с недоступным паролем. */
+  async demoLogin(role: string, ip: string): Promise<AuthUser> {
+    this.throttle(ip);
+    if (!isRole(role) || !this.demoRoles.includes(role)) {
+      throw new ForbiddenException("Переключение в эту роль отключено");
+    }
+    const username = `demo-${role}`;
+    const data = {
+      passwordHash: await hashPassword(randomBytes(24).toString("base64url")),
+      role,
+      title: ROLE_TITLES[role],
+    };
+    // пароль случайный и нигде не сохраняется: войти в эту учётку обычным входом нельзя
+    const u = await this.db.user.upsert({
+      where: { username },
+      create: { username, ...data },
+      update: { role, title: data.title },
+    });
+    return toAuthUser(u);
+  }
+
   // ------------------------------------------------------------ учётки из .env
   async onApplicationBootstrap() {
     if (this.required && (!process.env.JWT_SECRET || process.env.JWT_SECRET === "change-me-in-production")) {

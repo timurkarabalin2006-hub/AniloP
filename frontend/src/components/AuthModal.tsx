@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
+import type { Role } from "../types";
+import { ROLE_LABELS } from "../types";
 
 interface AuthModalProps {
   open: boolean;
@@ -11,12 +13,25 @@ interface AuthModalProps {
   onRegister: (username: string, password: string, title: string) => Promise<void>;
   /** зачем просим войти (например, загрузка данных доступна только администратору) */
   notice?: string | null;
+  /** демо для жюри: войти в роль без пароля */
+  demoRoles?: Role[];
+  onDemoRole?: (role: Role) => void;
 }
 
 const input = "w-full rounded-md bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] border border-[var(--border)]";
 
 /** Вход и регистрация. Новый пользователь получает роль «Просмотр», роль повышает администратор. */
-export function AuthModal({ open, required, registrationOpen, onClose, onLogin, onRegister, notice }: AuthModalProps) {
+export function AuthModal({
+  open,
+  required,
+  registrationOpen,
+  onClose,
+  onLogin,
+  onRegister,
+  notice,
+  demoRoles = [],
+  onDemoRole,
+}: AuthModalProps) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -80,6 +95,24 @@ export function AuthModal({ open, required, registrationOpen, onClose, onLogin, 
             ? "После регистрации — просмотр смен и отчётов. Права мастера или начальника цеха выдаёт администратор."
             : "Мастер подтверждает причины остановок, начальник цеха смотрит все смены, администратор управляет пользователями."}
         </p>
+
+        {demoRoles.length > 0 && onDemoRole && (
+          <div className="mt-4 rounded-md bg-[var(--surface-2)] p-3">
+            <p className="text-xs font-medium text-[var(--muted)]">Демо для жюри: войти без пароля как</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {demoRoles.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => onDemoRole(r)}
+                  className="rounded-md border border-[var(--border)] px-3 py-1.5 text-sm hover:bg-[var(--sheet)]"
+                >
+                  {ROLE_LABELS[r]}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <form onSubmit={submit} className="mt-5 space-y-3.5">
           <div>
