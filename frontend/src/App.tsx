@@ -29,6 +29,8 @@ export function App() {
   const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  /** почему открыт вход (загрузка данных — право администратора); null — обычный вход */
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   /** AUTH_REQUIRED на сервере: без входа данные не показываются */
   const [authRequired, setAuthRequired] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(true);
@@ -238,6 +240,10 @@ export function App() {
         route={route}
         onNavigate={navigate}
         onImport={handleImport}
+        onImportNeedsLogin={() => {
+          setAuthNotice("Загрузка данных — право администратора: войдите под учётной записью администратора.");
+          setAuthOpen(true);
+        }}
         config={config}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
@@ -301,9 +307,13 @@ export function App() {
         open={authOpen}
         required={authRequired && !user}
         registrationOpen={registrationOpen}
-        onClose={() => setAuthOpen(false)}
+        onClose={() => {
+          setAuthOpen(false);
+          setAuthNotice(null);
+        }}
         onLogin={handleLogin}
         onRegister={handleRegister}
+        notice={authNotice}
       />
 
       {toast && (

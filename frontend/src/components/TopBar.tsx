@@ -9,6 +9,8 @@ interface Props {
   route: Route;
   onNavigate: (r: Route) => void;
   onImport: (files: FileList) => void;
+  /** «Загрузить данные» без входа: попросить войти администратором */
+  onImportNeedsLogin: () => void;
   config: ConfigResponse | null;
   theme: "dark" | "light";
   onToggleTheme: () => void;
@@ -20,8 +22,9 @@ interface Props {
 
 export function TopBar(p: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
-  // загрузка данных — только администратор (в демо-режиме без входа — всем, как раньше)
-  const canImport = p.user ? p.user.role === "admin" : !p.authRequired;
+  // загрузка данных — только администратор; без входа кнопка видна и просит войти
+  const canImport = p.user?.role === "admin";
+  const showImport = canImport || !p.user;
   const tab = (r: Route, label: string) => (
     <button
       type="button"
@@ -51,7 +54,7 @@ export function TopBar(p: Props) {
               ИИ: локальная модель, без интернета
             </span>
           )}
-          {canImport && (
+          {showImport && (
             <>
               <input
                 ref={fileRef}
@@ -66,7 +69,7 @@ export function TopBar(p: Props) {
               />
               <button
                 type="button"
-                onClick={() => fileRef.current?.click()}
+                onClick={() => (canImport ? fileRef.current?.click() : p.onImportNeedsLogin())}
                 className="hidden text-[var(--muted)] hover:text-[var(--text)] md:inline"
               >
                 Загрузить данные

@@ -210,10 +210,13 @@ void connectMqtt() {
     const char* user = strlen(MQTT_USER) ? MQTT_USER : nullptr;
     const char* pass = strlen(MQTT_PASS) ? MQTT_PASS : nullptr;
     if (mqtt.connect(clientId.c_str(), user, pass, TOPIC_STATUS.c_str(), 1, true, "offline")) {
-      // первым — норма цикла, гнёзда и нормы процесса: по ним сервер считает производительность и отклонения
+      // первым — норма цикла, гнёзда и нормы процесса: по ним сервер считает производительность и отклонения;
+      // reset — причина последнего сброса платы (esp_reset_reason: 1 — питание, 4 — сбой, 6 — сторожевой таймер,
+      // 9 — просадка питания, 11 — сброс по USB), для диагностики
       publishEvent(String("{\"type\":\"hello\",\"ideal_cycle_s\":") + CYCLE_S + ",\"cavities\":" + CAVITIES +
-                   ",\"norms\":{\"melt_c\":" + String(MELT_NORM, 0) + ",\"mold_c\":" + String(MOLD_NORM, 0) +
-                   ",\"inj_bar\":" + String(INJ_NORM, 0) + ",\"cushion_mm\":" + String(CUSHION_NORM, 1) + "}}");
+                   ",\"reset\":" + (int)esp_reset_reason() + ",\"norms\":{\"melt_c\":" + String(MELT_NORM, 0) +
+                   ",\"mold_c\":" + String(MOLD_NORM, 0) + ",\"inj_bar\":" + String(INJ_NORM, 0) +
+                   ",\"cushion_mm\":" + String(CUSHION_NORM, 1) + "}}");
       mqtt.publish(TOPIC_STATUS.c_str(), "online", true);
       Serial.println("MQTT: подключено");
       publishState();  // сервер сразу узнаёт, работает станок или стоит
@@ -394,7 +397,8 @@ void setup() {
   Serial.begin(115200);
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   led(0, 0, 0);
-  randomSeed(esp_random());
+  // randomSeed() не вызываем: он переключает random() на программный генератор,
+  // а без него каждый вызов берёт аппаратный esp_random() — сценарии не повторяются после перезагрузки
   scheduleIncident();
   cyclesToSlow = between(20, 50);
   mqtt.setServer(MQTT_HOST, MQTT_PORT);

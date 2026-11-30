@@ -9,12 +9,14 @@ interface AuthModalProps {
   onClose: () => void;
   onLogin: (username: string, password: string) => Promise<void>;
   onRegister: (username: string, password: string, title: string) => Promise<void>;
+  /** зачем просим войти (например, загрузка данных доступна только администратору) */
+  notice?: string | null;
 }
 
 const input = "w-full rounded-md bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] border border-[var(--border)]";
 
 /** Вход и регистрация. Новый пользователь получает роль «Просмотр», роль повышает администратор. */
-export function AuthModal({ open, required, registrationOpen, onClose, onLogin, onRegister }: AuthModalProps) {
+export function AuthModal({ open, required, registrationOpen, onClose, onLogin, onRegister, notice }: AuthModalProps) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -68,6 +70,11 @@ export function AuthModal({ open, required, registrationOpen, onClose, onLogin, 
         )}
 
         <h2 className="text-xl font-semibold tracking-tight">{register ? "Регистрация" : "Вход"}</h2>
+        {notice && !register && (
+          <p className="mt-2 rounded-md bg-[var(--surface-2)] px-3 py-2 text-sm" role="status">
+            {notice}
+          </p>
+        )}
         <p className="mt-1 text-xs text-[var(--muted)]">
           {register
             ? "После регистрации — просмотр смен и отчётов. Права мастера или начальника цеха выдаёт администратор."
