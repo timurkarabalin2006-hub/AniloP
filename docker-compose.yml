@@ -136,6 +136,7 @@ services:
       API_URL_FOR_EMULATOR: http://api:8000
       EVENT_SOURCE: kafka # события станков читаются из Kafka; без Kafka — mqtt и MQTT_URL
       KAFKA_BROKERS: kafka:9093
+      CHROMIUM_PATH: /usr/bin/chromium # Chromium внутри образа; пустой CHROMIUM_PATH из .env ломал PDF
     volumes:
       - ./data/kdr:/app/data/kdr:ro
     ports:
