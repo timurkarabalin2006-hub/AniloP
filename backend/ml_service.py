@@ -3,8 +3,7 @@
 Основной API — NestJS (папка api/). Этот сервис отвечает только за ИИ:
   POST /classify  — причина остановки по сообщению станка и заметке мастера (+ evidence)
   POST /retrain   — дообучение локальной модели на решениях мастеров
-  POST /summary   — ИИ-сводка смены по готовому отчёту
-  POST /ask       — вопрос мастера по смене
+  POST /summary   — сводка смены по готовому отчёту
   POST /emulate   — запуск эмулятора ТПА (шлёт события в NestJS)
 
 Запуск:  python -m uvicorn backend.ml_service:app --port 8001
@@ -21,7 +20,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from . import assistant, llm
+from . import assistant
 from .classifier import CATEGORIES, classify, get_model, retrain
 from .data_loader import load_all
 
@@ -32,11 +31,7 @@ TRAIN = ROOT / "data" / "train_reasons.csv"
 MODEL = get_model(TRAIN)
 
 app = FastAPI(title="Anilop ML", version="2.0")
-
-
-def engine() -> str:
-    """Идентификатор модели для кэша предсказаний в основном API."""
-    return f"llm:{llm.provider()}:{llm.model_name()}" if llm.enabled() else "local"
+ENGINE = "local"  # идентификатор модели для кэша предсказаний в основном API
 
 
 @app.get("/health")
@@ -46,13 +41,7 @@ def health():
 
 @app.get("/config")
 def config():
-    return {
-        "categories": CATEGORIES,
-        "llm_enabled": llm.enabled(),
-        "provider": llm.provider(),
-        "model": llm.model_name(),
-        "engine": engine(),
-    }
+    return {"categories": CATEGORIES, "engine": ENGINE}
 
 
 class ClassifyIn(BaseModel):
@@ -60,27 +49,13 @@ class ClassifyIn(BaseModel):
     note: str | None = None
     message_id: str | None = None
     note_id: str | None = None
-    context: dict | None = None
-    examples: list[dict] | None = None
-    use_llm: bool = True
     explain: bool = True  # SHAP по CatBoost; в онлайне выключается ради скорости
 
 
 @app.post("/classify")
 def classify_stop(p: ClassifyIn):
-    use = p.use_llm and llm.enabled()
-    pred = classify(
-        p.message,
-        p.note,
-        MODEL,
-        use_llm=use,
-        context=p.context if use else None,
-        examples=p.examples if use else None,
-        explain=p.explain,
-        message_id=p.message_id,
-        note_id=p.note_id,
-    )
-    return {**pred, "engine_key": engine() if use else "local"}
+    pred = classify(p.message, p.note, MODEL, explain=p.explain, message_id=p.message_id, note_id=p.note_id)
+    return {**pred, "engine_key": ENGINE}
 
 
 class RetrainIn(BaseModel):
@@ -95,7 +70,7 @@ def retrain_model(p: RetrainIn):
     for d in p.decisions:
         msg = d.get("message")
         # метка сообщения по базовой модели: сообщение учим, только если мастер с ним согласен
-        msg_label = classify(msg, None, MODEL, use_llm=False, explain=False)["category"] if msg else None
+        msg_label = classify(msg, None, MODEL, explain=False)["category"] if msg else None
         feedback.append({**d, "message_label": msg_label})
     MODEL = retrain(TRAIN, feedback)
     return {"ok": True, "decisions": len(feedback)}
@@ -111,19 +86,6 @@ def shift_summary(p: SummaryIn):
     out = assistant.summary(p.report, p.peers)
     out["losses"] = assistant.losses(p.report)
     return out
-
-
-class AskIn(BaseModel):
-    report: dict
-    question: str
-    peers: dict | None = None
-
-
-@app.post("/ask")
-def ask_ai(p: AskIn):
-    if not p.question.strip():
-        raise HTTPException(400, "Пустой вопрос")
-    return assistant.ask(p.report, p.question.strip()[:1000], p.peers)
 
 
 class EmulateIn(BaseModel):

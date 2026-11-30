@@ -1,5 +1,4 @@
 import type {
-  AskResponse,
   AuthMeResponse,
   AuthUser,
   ConfigResponse,
@@ -93,11 +92,6 @@ export const api = {
     request<ShiftReport>(`/api/shifts/${encodeURIComponent(machineId)}/${encodeURIComponent(shiftId)}`),
   getSummary: (machineId: string, shiftId: string) =>
     request<ShiftAiSummary>(`/api/shifts/${encodeURIComponent(machineId)}/${encodeURIComponent(shiftId)}/summary`),
-  askAi: (machineId: string, shiftId: string, question: string) =>
-    request<AskResponse>(`/api/shifts/${encodeURIComponent(machineId)}/${encodeURIComponent(shiftId)}/ask`, {
-      method: "POST",
-      body: JSON.stringify({ question }),
-    }),
   saveDecision: (
     machineId: string,
     shiftId: string,

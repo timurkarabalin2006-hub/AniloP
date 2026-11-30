@@ -48,7 +48,7 @@ export type Category = "поломка" | "переналадка" | "ожида
 export interface Evidence {
   source: "message" | "note";
   record_id: string | null;
-  label: string | null; // вывод локальной модели по этой записи; null — у ответа LLM
+  label: string | null; // вывод модели по этой записи
   quotes: string[];
 }
 
@@ -64,7 +64,6 @@ export interface Prediction {
   evidence: Evidence[];
   /** SHAP-слова по каждой записи: { message: [...], note: [...] } */
   explain_tokens?: Partial<Record<"message" | "note", ExplainToken[]>>;
-  local?: { category: string; confidence: number };
   engine: string;
   engine_key?: string;
 }
@@ -89,7 +88,6 @@ export interface ReportStop extends Stop {
 export interface Report extends Omit<ShiftReport, "stops"> {
   stops: ReportStop[];
   minutes_by_reason: Record<string, number>;
-  llm_enabled: boolean;
 }
 
 export interface ShiftListItem {
@@ -115,9 +113,6 @@ export interface ShiftListItem {
 
 export interface Config {
   categories: Category[];
-  llm_enabled: boolean;
-  provider: string | null;
-  model: string | null;
   ml_available: boolean;
   data_dir: string;
   feedback: number;
@@ -130,11 +125,6 @@ export interface Summary {
   questions: string[];
   engine: string;
   losses?: Record<string, number>;
-}
-
-export interface AskAnswer {
-  answer: string;
-  engine: string;
 }
 
 export interface ImportResult {

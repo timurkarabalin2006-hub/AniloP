@@ -2,9 +2,6 @@ import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common"
 
 export interface MlConfig {
   categories: string[];
-  llm_enabled: boolean;
-  provider: string | null;
-  model: string | null;
   engine: string;
 }
 
@@ -33,7 +30,7 @@ export class MlClient {
     return res.json() as Promise<T>;
   }
 
-  /** Конфигурация модели; если сервис недоступен — локальный режим без LLM. */
+  /** Конфигурация модели; если сервис недоступен — available: false. */
   async config(): Promise<MlConfig & { available: boolean }> {
     try {
       const res = await fetch(`${this.url}/config`, { signal: AbortSignal.timeout(3000) });
@@ -42,6 +39,6 @@ export class MlClient {
       /* ниже — ответ по умолчанию */
     }
     this.log.warn(`ML-сервис недоступен: ${this.url}`);
-    return { categories: [], llm_enabled: false, provider: null, model: null, engine: "local", available: false };
+    return { categories: [], engine: "local", available: false };
   }
 }

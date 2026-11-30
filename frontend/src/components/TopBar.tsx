@@ -20,7 +20,6 @@ interface Props {
 
 export function TopBar(p: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const provider = p.config?.provider === "anthropic" ? "Claude" : p.config?.provider === "openai" ? "OpenAI" : null;
   // загрузка данных — только администратор (в демо-режиме без входа — всем, как раньше)
   const canImport = p.user ? p.user.role === "admin" : !p.authRequired;
   const tab = (r: Route, label: string) => (
@@ -49,7 +48,7 @@ export function TopBar(p: Props) {
         <div className="ml-auto flex items-center gap-4 text-sm">
           {p.config && (
             <span className="hidden text-xs text-[var(--muted)] lg:inline" title="Кто определяет причины остановок">
-              {p.config.llm_enabled ? `ИИ: ${provider} ${p.config.model ?? ""}` : "ИИ: локальная модель, без интернета"}
+              ИИ: локальная модель, без интернета
             </span>
           )}
           {canImport && (

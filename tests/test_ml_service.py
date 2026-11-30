@@ -3,14 +3,11 @@
 Расчёт OEE и сценарий мастера проверяются тестами NestJS (api/test). Запуск: python -m pytest -q
 """
 
-import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.pop("ANTHROPIC_API_KEY", None)
-os.environ.pop("OPENAI_API_KEY", None)
 
 from fastapi.testclient import TestClient  # noqa: E402
 

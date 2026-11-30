@@ -73,9 +73,7 @@ DEMO_MASTER_PASS=$(rnd)
 DEMO_VIEWER_USER=viewer
 DEMO_VIEWER_PASS=$(rnd)
 
-# Языковая модель (необязательно): впишите ключ, без него работает локальная модель
-ANTHROPIC_API_KEY=
-LLM_MODEL=claude-sonnet-5-5
+# Модель причин остановок: ensemble (CatBoost + Байес), catboost или nb
 LOCAL_MODEL=ensemble
 EOF
   chmod 600 .env

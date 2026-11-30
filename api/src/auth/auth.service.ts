@@ -71,7 +71,9 @@ export class AuthService implements OnApplicationBootstrap {
   // ------------------------------------------------------------ учётки из .env
   async onApplicationBootstrap() {
     if (this.required && (!process.env.JWT_SECRET || process.env.JWT_SECRET === "change-me-in-production")) {
-      this.log.warn("JWT_SECRET не задан (или шаблонный): используется случайный секрет, входы сбросятся при перезапуске");
+      this.log.warn(
+        "JWT_SECRET не задан (или шаблонный): используется случайный секрет, входы сбросятся при перезапуске",
+      );
     }
     const seeds: [string | undefined, string | undefined, Role][] = [
       [process.env.ADMIN_USER, process.env.ADMIN_PASS, "admin"],

@@ -128,7 +128,7 @@ model DecisionLog {
   @@index([shiftKey, stopId])
 }
 
-// Кэш ответов ML-сервиса (по движку: local или llm:…)
+// Кэш ответов ML-сервиса (по движку модели)
 model Prediction {
   shiftKey  String
   stopId    String

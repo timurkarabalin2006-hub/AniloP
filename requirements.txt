@@ -10,9 +10,6 @@ python-dotenv
 catboost
 numpy
 shap  # необязательно: включается USE_SHAP_LIB=1
-# языковые модели (необязательно, по ключу в .env)
-anthropic
-openai
 # тесты
 pytest
 httpx

@@ -1,18 +1,11 @@
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { compute, minutesByReason, ShiftReport, Stop } from "../domain/oee";
-import type { AskAnswer, Decision, Prediction, Report, ReportStop, Summary } from "../contracts";
+import type { Decision, Prediction, Report, ReportStop, Summary } from "../contracts";
 import { Shift, shiftKey } from "../domain/types";
 import { MlClient } from "../ml/ml.client";
 import { PrismaService } from "../prisma.service";
 import { ShiftRepository } from "./shift.repository";
-
-const STATE_NAMES: Record<string, string> = {
-  RUN: "работа",
-  STOP: "остановка",
-  BREAK: "перерыв",
-  NO_SIGNAL: "нет связи",
-};
 
 const decisionDto = (d: {
   shiftKey: string;
@@ -50,24 +43,7 @@ export class ReportService {
   }
 
   // ------------------------------------------------------------ причины остановок
-  private context(shift: Shift, stop: Stop) {
-    const i = shift.states.findIndex((s) => s.recordId === stop.record_id);
-    const fmt = (k: number) => {
-      const s = shift.states[k];
-      return s ? `${STATE_NAMES[s.state] ?? s.state} ${Math.round((s.end - s.start) / 60000)} мин` : null;
-    };
-    return {
-      start: stop.start,
-      end: stop.end,
-      minutes: stop.minutes,
-      product: shift.product,
-      machine_id: shift.machineId,
-      before: i > 0 ? fmt(i - 1) : null,
-      after: i >= 0 ? fmt(i + 1) : null,
-    };
-  }
-
-  /** Решения мастеров вместе с исходными текстами — для обучения и для примеров языковой модели. */
+  /** Решения мастеров вместе с исходными текстами — для дообучения модели. */
   async feedback(): Promise<{ message: string | null; note: string | null; category: string }[]> {
     const decisions = await this.db.decision.findMany({ orderBy: { decidedAt: "asc" } });
     const cache = new Map<string, ShiftReport | null>();
@@ -103,7 +79,7 @@ export class ReportService {
     };
   }
 
-  async predict(shift: Shift, stop: Stop, engine: string, llm: boolean, cache = true): Promise<Prediction> {
+  async predict(shift: Shift, stop: Stop, engine: string, cache = true): Promise<Prediction> {
     const key = shiftKey(shift);
     if (cache) {
       const hit = await this.db.prediction.findUnique({
@@ -118,8 +94,6 @@ export class ReportService {
         note: stop.note?.comment ?? null,
         message_id: stop.message?.record_id ?? null,
         note_id: stop.note?.record_id ?? null,
-        context: llm ? this.context(shift, stop) : null,
-        examples: llm ? await this.feedback() : null,
       });
       if (cache) {
         const data = {
@@ -153,7 +127,7 @@ export class ReportService {
     const stops: ReportStop[] = [];
     for (const st of r.stops) {
       const model = cfg.available
-        ? await this.predict(shift, st, cfg.engine, cfg.llm_enabled, cache)
+        ? await this.predict(shift, st, cfg.engine, cache)
         : this.fallback("ML-сервис недоступен — причину укажите вручную.");
       const d = decisions[st.record_id] ?? null;
       stops.push({
@@ -164,7 +138,7 @@ export class ReportService {
         status: d ? "подтверждено мастером" : model.needs_review ? "требует проверки" : "модель",
       });
     }
-    return { ...r, stops, minutes_by_reason: minutesByReason(stops), llm_enabled: cfg.llm_enabled };
+    return { ...r, stops, minutes_by_reason: minutesByReason(stops) };
   }
 
   async reclassify(key: string, stopId: string): Promise<Report> {
@@ -172,7 +146,7 @@ export class ReportService {
     const stop = compute(shift).stops.find((s) => s.record_id === stopId);
     if (!stop) throw new NotFoundException("Остановка не найдена");
     const cfg = await this.ml.config();
-    const pred = await this.predict(shift, stop, cfg.engine, cfg.llm_enabled, false);
+    const pred = await this.predict(shift, stop, cfg.engine, false);
     if (pred.engine !== "нет модели") {
       const data = {
         shiftKey: key,
@@ -234,7 +208,7 @@ export class ReportService {
     }
   }
 
-  // ------------------------------------------------------------ сводка и вопросы
+  // ------------------------------------------------------------ сводка
   async peers(shift: Shift) {
     // средний OEE станка — только по сменам с полными данными
     const same = (await this.shifts.all({ machineId: shift.machineId }))
@@ -247,35 +221,6 @@ export class ReportService {
   async summary(key: string) {
     const shift = await this.shift(key);
     const r = await this.report(shift);
-    const cfg = await this.ml.config();
-    const cacheId = `_summary:${r.stops.map((s) => `${s.record_id}=${s.final_category}`).join("|")}`;
-    const where = { shiftKey_stopId_engine: { shiftKey: key, stopId: cacheId, engine: cfg.engine } };
-    if (cfg.llm_enabled) {
-      const hit = await this.db.prediction.findUnique({ where });
-      if (hit) return hit.payload as unknown as Summary;
-    }
-    const out = await this.ml.post<Summary>("/summary", { report: r, peers: await this.peers(shift) });
-    if (cfg.llm_enabled && out.engine !== "правила") {
-      await this.db.prediction.upsert({
-        where,
-        create: {
-          shiftKey: key,
-          stopId: cacheId,
-          engine: cfg.engine,
-          payload: out as unknown as Prisma.InputJsonValue,
-        },
-        update: { payload: out as unknown as Prisma.InputJsonValue },
-      });
-    }
-    return out;
-  }
-
-  async ask(key: string, question: string) {
-    const shift = await this.shift(key);
-    return this.ml.post<AskAnswer>("/ask", {
-      report: await this.report(shift),
-      question,
-      peers: await this.peers(shift),
-    });
+    return this.ml.post<Summary>("/summary", { report: r, peers: await this.peers(shift) });
   }
 }

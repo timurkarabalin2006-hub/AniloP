@@ -1,4 +1,4 @@
-# ML-сервис: причины остановок (CatBoost + Байес, SHAP, LLM), ИИ-сводка смены, эмулятор ТПА.
+# ML-сервис: причины остановок (CatBoost + Байес, SHAP), ИИ-сводка смены, эмулятор ТПА.
 FROM python:3.11-slim
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8

@@ -9,6 +9,7 @@ services:
   # PostgreSQL: данные кейса, решения мастера и их история, кэш модели, события эмулятора
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped # после перезагрузки ПК или сервера всё поднимается само
     environment:
       POSTGRES_DB: anilop
       POSTGRES_USER: anilop
@@ -26,6 +27,7 @@ services:
   # MQTT-брокер: к нему подключаются плата ESP32 и контроллеры станков (IP ноутбука:1883)
   mosquitto:
     image: eclipse-mosquitto:2
+    restart: unless-stopped
     entrypoint: ["sh", "/mosquitto/entrypoint.sh"]
     env_file:
       - path: .env
@@ -40,6 +42,7 @@ services:
   # Kafka (KRaft, без ZooKeeper): журнал событий всех станков, топик tpa.events, ключ = станок
   kafka:
     image: apache/kafka:4.3.1
+    restart: unless-stopped
     ports:
       - "127.0.0.1:9092:9092" # для клиентов на этом компьютере: localhost:9092
     environment:
@@ -84,6 +87,7 @@ services:
   # Веб-просмотр топиков Kafka: http://localhost:8080
   kafka-ui:
     image: kafbat/kafka-ui:latest
+    restart: unless-stopped
     depends_on:
       kafka:
         condition: service_healthy
@@ -94,11 +98,12 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9093
       JAVA_OPTS: "-Xmx256m" # веб-просмотр Kafka не нужен большой памяти
 
-  # ML-сервис (Python): классификатор причин, SHAP, LLM, сводка, эмулятор
+  # ML-сервис (Python): классификатор причин (CatBoost + Байес), SHAP, сводка, эмулятор
   ml:
     build:
       context: .
       dockerfile: Dockerfile.ml
+    restart: unless-stopped
     env_file:
       - path: .env
         required: false
@@ -114,6 +119,7 @@ services:
     build:
       context: .
       dockerfile: api/Dockerfile
+    restart: unless-stopped # если база ещё не поднялась, API перезапустится и дождётся её
     depends_on:
       postgres:
         condition: service_healthy

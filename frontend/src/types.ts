@@ -21,9 +21,6 @@ export interface AuthMeResponse {
 
 export interface ConfigResponse {
   categories: string[];
-  llm_enabled: boolean;
-  provider: string | null;
-  model: string | null;
   data_dir: string;
   feedback: number;
 }
@@ -178,7 +175,6 @@ export interface ShiftReport {
   /** серии замедленных циклов: станок работает, но медленнее нормы */
   slow_series?: SlowSeries[];
   minutes_by_reason: Record<string, number>;
-  llm_enabled: boolean;
 }
 
 export interface ShiftAiSummary {
@@ -189,11 +185,6 @@ export interface ShiftAiSummary {
   engine: string;
   /** потери выпуска в штуках: остановки, скорость, брак, нет данных */
   losses?: Record<string, number>;
-}
-
-export interface AskResponse {
-  answer: string;
-  engine: string;
 }
 
 export interface LiveEvent {

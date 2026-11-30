@@ -107,7 +107,6 @@ export class LiveController {
           note: st.note?.comment ?? null,
           message_id: st.message?.record_id ?? null,
           note_id: st.note?.record_id ?? null,
-          use_llm: false,
           explain: false,
         })
         .catch(() => ({

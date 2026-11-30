@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { AskResponse, ShiftAiSummary, ShiftReport, StopItem } from "../types";
+import type { ShiftAiSummary, ShiftReport, StopItem } from "../types";
 import { downloadFile } from "../api";
 import { dayText, hm, nf, p1, reasonColor } from "../utils/format";
 import { AiNotes } from "./AiNotes";
@@ -11,11 +11,9 @@ interface Props {
   summary: ShiftAiSummary | null;
   loadingSummary: boolean;
   categories: string[];
-  llmEnabled: boolean;
   theme: string;
   selectedStopId: string | null;
   onSelectStop: (id: string) => void;
-  onAsk: (q: string) => Promise<AskResponse>;
 }
 
 export function Section({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) {
@@ -309,9 +307,9 @@ export function ShiftView(p: Props) {
       </div>
 
       <details className="panel p-5">
-        <summary className="cursor-pointer text-base font-semibold">Разбор смены и вопрос ИИ</summary>
+        <summary className="cursor-pointer text-base font-semibold">Разбор смены</summary>
         <div className="mt-4">
-          <AiNotes summary={p.summary} loading={p.loadingSummary} llmEnabled={p.llmEnabled} onAsk={p.onAsk} />
+          <AiNotes summary={p.summary} loading={p.loadingSummary} />
         </div>
       </details>
     </div>

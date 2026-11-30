@@ -35,9 +35,6 @@ export class ShiftsController {
     const cfg = await this.ml.config();
     return {
       categories: [...CATEGORIES],
-      llm_enabled: cfg.llm_enabled,
-      provider: cfg.provider,
-      model: cfg.model,
       ml_available: cfg.available,
       data_dir: DATA_DIR,
       feedback: await this.db.decision.count(),
@@ -120,23 +117,14 @@ export class ShiftsController {
 
   @Post("shifts/:machine/:shift/stops/:stop/reclassify")
   @Roles(...EDITORS)
-  @ApiOperation({ summary: "Повторно запросить модель (например, после добавления ключа LLM)" })
+  @ApiOperation({ summary: "Повторно запросить модель (например, после дообучения на решениях мастеров)" })
   reclassify(@Param("machine") m: string, @Param("shift") s: string, @Param("stop") stop: string) {
     return this.reports.reclassify(key(m, s), stop);
   }
 
   @Get("shifts/:machine/:shift/summary")
-  @ApiOperation({ summary: "ИИ-сводка смены: итог, что съело выпуск, действия, что уточнить" })
+  @ApiOperation({ summary: "Сводка смены: итог, что съело выпуск, действия, что уточнить" })
   summary(@Param("machine") m: string, @Param("shift") s: string) {
     return this.reports.summary(key(m, s));
-  }
-
-  @Post("shifts/:machine/:shift/ask")
-  @ApiOperation({ summary: "Свободный вопрос мастера по смене" })
-  @ApiBody({ schema: { type: "object", required: ["question"], properties: { question: { type: "string" } } } })
-  ask(@Param("machine") m: string, @Param("shift") s: string, @Body() body: { question?: string }) {
-    const q = (body?.question ?? "").trim();
-    if (!q) throw new BadRequestException("Пустой вопрос");
-    return this.reports.ask(key(m, s), q.slice(0, 1000));
   }
 }

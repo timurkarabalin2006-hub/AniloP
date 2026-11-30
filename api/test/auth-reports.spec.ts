@@ -95,7 +95,7 @@ function s01Report(): Report {
     final_category: i ? "ожидание сырья" : "поломка",
     status: "модель" as const,
   }));
-  return { ...r, stops, minutes_by_reason: minutesByReason(stops), llm_enabled: false };
+  return { ...r, stops, minutes_by_reason: minutesByReason(stops) };
 }
 
 describe("отчёты смены", () => {

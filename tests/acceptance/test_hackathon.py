@@ -6,14 +6,14 @@
   3. ИИ на остановке 09:40: категория, объяснение со ссылками на обе записи;
   4. исправление категории мастером: сохранение, перенос минут, OEE не меняется;
   5. эмулятор ТПА (дополнительное задание);
-  + требования к решению: противоречия, качество данных, отчёты, роли, запуск, ключ вне репозитория.
+  + требования к решению: противоречия, качество данных, отчёты, роли, запуск, секреты вне репозитория.
 
 Запуск (система должна работать: docker compose up):
     python -m pytest tests/acceptance -v
     ACCEPT_BASE=http://<сервер> ACCEPT_ADMIN_USER=admin ACCEPT_ADMIN_PASS=... python -m pytest tests/acceptance -v
 
-Без запущенной системы тесты пропускаются. Тест загрузки CSV требует логин администратора
-(ACCEPT_ADMIN_USER / ACCEPT_ADMIN_PASS), без него он пропускается.
+Без запущенной системы тесты пропускаются. Тест загрузки CSV требует логин администратора:
+ACCEPT_ADMIN_USER / ACCEPT_ADMIN_PASS, иначе ADMIN_USER / ADMIN_PASS из .env; без них он пропускается.
 """
 
 from __future__ import annotations
@@ -26,8 +26,10 @@ from pathlib import Path
 
 import httpx
 import pytest
+from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[2]
+_DOTENV = dotenv_values(ROOT / ".env")
 BASE = os.getenv("ACCEPT_BASE", "http://127.0.0.1:8000").rstrip("/")
 S01 = "/api/shifts/TPA-01/S01"
 STOP_0940 = f"{S01}/stops/S01-D0"
@@ -44,6 +46,13 @@ def _server_up() -> bool:
 pytestmark = pytest.mark.skipif(not _server_up(), reason=f"система не запущена на {BASE}")
 
 
+def _admin() -> tuple[str | None, str | None]:
+    """Логин администратора: из окружения теста, иначе из .env, по которому запущен сервер."""
+    user = os.getenv("ACCEPT_ADMIN_USER") or _DOTENV.get("ADMIN_USER")
+    pwd = os.getenv("ACCEPT_ADMIN_PASS") or _DOTENV.get("ADMIN_PASS")
+    return user or None, pwd or None
+
+
 # ------------------------------------------------------------------ помощники
 @pytest.fixture(scope="module")
 def http():
@@ -56,7 +65,7 @@ def editor_headers(http) -> dict:
     """Заголовки пользователя с правом правки: без входа в демо-режиме, иначе — мастер/админ из окружения."""
     if not http.get("/api/auth/me").json()["auth_required"]:
         return {}
-    user, pwd = os.getenv("ACCEPT_ADMIN_USER"), os.getenv("ACCEPT_ADMIN_PASS")
+    user, pwd = _admin()
     if not (user and pwd):
         pytest.skip("на сервере вход обязателен: задайте ACCEPT_ADMIN_USER / ACCEPT_ADMIN_PASS")
     token = http.post("/api/auth/login", json={"username": user, "password": pwd}).json()["access_token"]
@@ -76,7 +85,7 @@ def pct(x: float) -> float:
 # ============================================================ 1. Загрузка и экран смены (20 баллов)
 def test_1_1_import_s01_csv(http):
     """Жюри: «за загрузку S01 — 10 баллов». Загрузка выданных CSV через API (как кнопкой «Загрузить данные»)."""
-    user, pwd = os.getenv("ACCEPT_ADMIN_USER"), os.getenv("ACCEPT_ADMIN_PASS")
+    user, pwd = _admin()
     if not (user and pwd):
         pytest.skip("загрузка данных — право администратора: задайте ACCEPT_ADMIN_USER / ACCEPT_ADMIN_PASS")
     token = http.post("/api/auth/login", json={"username": user, "password": pwd}).json()["access_token"]
@@ -312,24 +321,26 @@ def test_6_5_api_is_documented(http):
 
 
 def test_6_6_ml_service_and_explainability(http):
-    """ИИ работает и без облачного ключа: локальная обученная модель."""
+    """ИИ — своя обученная модель (CatBoost + Байес) без облачных сервисов и ключей."""
     cfg = http.get("/api/config").json()
     assert cfg["ml_available"] is True
+    assert "llm_enabled" not in cfg
 
 
 # ============================================================ репозиторий и сдача
-def test_7_1_api_key_not_in_repository():
-    """Кейс: ключ облачной модели хранится вне репозитория."""
+def test_7_1_secrets_not_in_repository():
+    """Кейс: секреты хранятся вне репозитория; облачные языковые модели не используются."""
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.split()
     assert ".env" not in tracked
     assert "firmware/tpa_esp32/config.h" not in tracked
+    # шаблон ключа собирается из частей, чтобы тест не находил сам себя
+    pattern = "|".join(p + "-[A-Za-z0-9]" for p in ("sk" + "-ant", "sk" + "-proj"))
     leaks = subprocess.run(
-        ["git", "grep", "-lE", r"sk-ant-[A-Za-z0-9]|sk-proj-[A-Za-z0-9]|ANTHROPIC_API_KEY=sk"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
+        ["git", "grep", "-lE", pattern], cwd=ROOT, capture_output=True, text=True
     ).stdout.strip()
     assert not leaks, f"похоже на ключ в файлах: {leaks}"
+    reqs = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower().split()
+    assert "anthropic" not in reqs and "openai" not in reqs
 
 
 def test_7_2_jury_answers_not_in_repository():

@@ -269,21 +269,15 @@ export function App() {
               ) : !report && shiftsLoaded && shifts.length === 0 ? (
                 <p className="p-10 text-sm text-[var(--muted)]">Смен нет. Загрузите данные (админ).</p>
               ) : (
-              <ShiftView
-                report={report}
-                summary={summary}
-                loadingSummary={loadingSummary}
-                categories={config?.categories ?? []}
-                llmEnabled={!!config?.llm_enabled}
-                theme={theme}
-                selectedStopId={selectedStopId}
-                onSelectStop={handleOpenStop}
-                onAsk={(q) =>
-                  report
-                    ? api.askAi(report.machine_id, report.shift_id, q)
-                    : Promise.reject(new Error("Смена не выбрана"))
-                }
-              />
+                <ShiftView
+                  report={report}
+                  summary={summary}
+                  loadingSummary={loadingSummary}
+                  categories={config?.categories ?? []}
+                  theme={theme}
+                  selectedStopId={selectedStopId}
+                  onSelectStop={handleOpenStop}
+                />
               )}
             </div>
           </main>
